@@ -443,11 +443,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     department: 'riDepartment',
   });
 
-  // Parse ?system=, ?error=, and ?payload= query params
-  const params    = new URLSearchParams(window.location.search);
-  const system    = (params.get('system')  || '').trim();
-  const errorCode = (params.get('error')   || '').trim();
-  const payload   = (params.get('payload') || '').trim();
+  // Parse ?system=, ?error=, ?payload=, and ?description= query params
+  const params      = new URLSearchParams(window.location.search);
+  const system      = (params.get('system')      || '').trim();
+  const errorCode   = (params.get('error')       || '').trim();
+  const payload     = (params.get('payload')     || '').trim();
+  const description = (params.get('description') || '').trim();
 
   // Set subcategory group visibility immediately (before async fetches) so the
   // form is never in a state where it silently rejects submission because the
@@ -476,6 +477,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (payload) {
     document.getElementById('riUserPayload').value = payload;
+  }
+
+  if (description) {
+    _riDescEditor?.setValue(description);
   }
 
   // Pre-fill the reporter's own details if they're logged into the Gateway —
