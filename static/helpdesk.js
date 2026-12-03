@@ -289,20 +289,31 @@ function hdOnRequestTypeChange() {
   hdSetImpactUrgency(defaults?.business_impact, defaults?.urgency);
 }
 
+let _hdSubItems = [];
+
+function _hdResetSubDropdown(placeholder) {
+  document.getElementById('hdSubcategory').value = '';
+  const label = document.getElementById('hdSubcategoryLabel');
+  label.textContent = placeholder;
+  label.classList.add('is-placeholder');
+  document.getElementById('hdSubcategoryDropdown').innerHTML = '';
+  document.getElementById('hdSubcategoryTrigger').disabled = true;
+  closeHdSubDropdown();
+}
+
 async function hdOnCategoryChange() {
   const category  = document.getElementById('hdCategory').value;
-  const subSel    = document.getElementById('hdSubcategory');
   const typeSel   = document.getElementById('hdRequestType');
 
-  subSel.innerHTML = '<option value="">Loading…</option>';
-  subSel.disabled  = true;
+  _hdSubItems = [];
+  _hdResetSubDropdown('Loading…');
   typeSel.innerHTML = '<option value="">Loading…</option>';
   typeSel.disabled  = true;
   _hdTypeDefaults = {};
   hdSetImpactUrgency('', '');
 
   if (!category) {
-    subSel.innerHTML  = '<option value="">— Select category first —</option>';
+    _hdResetSubDropdown('— Select category first —');
     typeSel.innerHTML = '<option value="">— Select category first —</option>';
     return;
   }
@@ -317,14 +328,16 @@ async function hdOnCategoryChange() {
     fetch(`/api/helpdesk/request-types?category=${encodeURIComponent(category)}`).then(r => r.json()).catch(() => []),
   ]);
 
-  subSel.innerHTML = '<option value="">— Select sub-category —</option>';
-  subItems.forEach(item => {
-    const opt = document.createElement('option');
-    opt.value = item.value;
-    opt.textContent = item.label;
-    subSel.appendChild(opt);
-  });
-  subSel.disabled = subItems.length === 0;
+  _hdSubItems = subItems;
+  document.getElementById('hdSubcategoryDropdown').innerHTML = subItems.map(item => `
+    <div class="sys-multi-item" onclick="_hdSelectSubItem('${_esc(item.value)}')">
+      ${item.icon ? `<img src="${_esc(item.icon)}" alt="" class="site-card-icon">` : ''}
+      <span>${_esc(item.label)}</span>
+    </div>`).join('');
+  document.getElementById('hdSubcategoryTrigger').disabled = subItems.length === 0;
+  const label = document.getElementById('hdSubcategoryLabel');
+  label.textContent = '— Select sub-category —';
+  label.classList.add('is-placeholder');
 
   typeSel.innerHTML = '<option value="">— Select request type —</option>';
   typeItems.forEach(item => {
@@ -337,13 +350,36 @@ async function hdOnCategoryChange() {
   typeSel.disabled = typeItems.length === 0;
 }
 
+function toggleHdSubDropdown() {
+  const dropdown = document.getElementById('hdSubcategoryDropdown');
+  const wrap     = document.getElementById('hdSubcategoryWrap');
+  if (!dropdown || document.getElementById('hdSubcategoryTrigger').disabled) return;
+  const opening = !dropdown.classList.contains('open');
+  dropdown.classList.toggle('open', opening);
+  wrap?.classList.toggle('is-open', opening);
+}
+
+function closeHdSubDropdown() {
+  document.getElementById('hdSubcategoryDropdown')?.classList.remove('open');
+  document.getElementById('hdSubcategoryWrap')?.classList.remove('is-open');
+}
+
+function _hdSelectSubItem(value) {
+  const item = _hdSubItems.find(i => i.value === value);
+  if (!item) return;
+  document.getElementById('hdSubcategory').value = value;
+  const label = document.getElementById('hdSubcategoryLabel');
+  label.textContent = item.label;
+  label.classList.remove('is-placeholder');
+  closeHdSubDropdown();
+}
+
 function hdGetSubcategoryValue() {
   return document.getElementById('hdSubcategory').value;
 }
 
 function hdSetSubcategoryValue(value) {
-  const subSel = document.getElementById('hdSubcategory');
-  if (subSel.querySelector(`option[value="${CSS.escape(value)}"]`)) subSel.value = value;
+  if (_hdSubItems.some(i => i.value === value)) _hdSelectSubItem(value);
 }
 
 /* ── Pre-fill from URL params ─────────────────────────────────────────────── */
@@ -470,8 +506,8 @@ async function hdSubmit(e) {
       document.getElementById('hdForm').reset();
       // Reset UI state after form reset
       document.querySelectorAll('.hd-ticket-option').forEach(el => el.classList.remove('selected'));
-      document.getElementById('hdSubcategory').innerHTML = '<option value="">— Select category first —</option>';
-      document.getElementById('hdSubcategory').disabled  = true;
+      _hdSubItems = [];
+      _hdResetSubDropdown('— Select category first —');
       document.getElementById('hdRequestType').innerHTML = '<option value="">— Select category first —</option>';
       document.getElementById('hdRequestType').disabled  = true;
       hdComputePriority();
@@ -500,6 +536,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   document.getElementById('hdTitle').addEventListener('input', hdScheduleDetect);
   document.getElementById('hdDescription').addEventListener('input', hdScheduleDetect);
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#hdSubcategoryWrap')) closeHdSubDropdown();
+  });
 
   await Promise.all([_loadCompanies(), _loadCategories(), _loadDepartments()]);
   await _applyUrlParams();

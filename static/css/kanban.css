@@ -845,6 +845,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   transition: transform 0.18s;
 }
 .sys-multi-wrap.is-open .sys-multi-chevron { transform: rotate(180deg); }
+.sys-multi-trigger:disabled { opacity: 0.55; cursor: default; color: var(--text-muted); }
 .sys-multi-dropdown {
   position: absolute;
   z-index: 200;

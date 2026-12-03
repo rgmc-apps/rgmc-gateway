@@ -72,6 +72,14 @@
   line-height: 1.35;
 }
 
+.site-card-icon {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
 .site-card-actions {
   display: flex;
   flex-wrap: wrap;

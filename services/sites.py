@@ -1,5 +1,6 @@
 import time
 import logging
+from urllib.parse import urlparse
 
 import requests as http_requests
 
@@ -7,6 +8,16 @@ from config import SUPABASE_URL, SUPABASE_SERVICE_KEY, SITES_FALLBACK
 from services.supabase import supabase_req
 
 logger = logging.getLogger(__name__)
+
+
+def favicon_url(url: str | None, size: int = 32) -> str | None:
+    """Derives a favicon image URL from a system's primary URL's hostname."""
+    if not url:
+        return None
+    host = urlparse(url).hostname
+    if not host:
+        return None
+    return f"https://www.google.com/s2/favicons?sz={size}&domain={host}"
 
 
 class SystemNotFoundError(Exception):

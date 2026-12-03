@@ -25,6 +25,9 @@ def create_app() -> Flask:
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024  # 20 MB max upload
 
+    from services.sites import favicon_url
+    app.jinja_env.filters["favicon"] = favicon_url
+
     app.register_blueprint(public_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(issues_bp)

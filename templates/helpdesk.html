@@ -136,10 +136,15 @@
             </div>
             <!-- Request Sub-category -->
             <div class="form-group">
-              <label class="form-label" for="hdSubcategory">Sub-category</label>
-              <select class="form-input" id="hdSubcategory" name="request_subcategory" disabled>
-                <option value="">— Select category first —</option>
-              </select>
+              <label class="form-label" for="hdSubcategoryTrigger">Sub-category</label>
+              <div class="sys-multi-wrap" id="hdSubcategoryWrap">
+                <button type="button" class="form-input sys-multi-trigger" id="hdSubcategoryTrigger" onclick="toggleHdSubDropdown()" disabled>
+                  <span id="hdSubcategoryLabel" class="sys-multi-label-text is-placeholder">— Select category first —</span>
+                  <svg class="sys-multi-chevron" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div class="sys-multi-dropdown" id="hdSubcategoryDropdown"></div>
+              </div>
+              <input type="hidden" id="hdSubcategory" name="request_subcategory">
             </div>
           </div>
 
