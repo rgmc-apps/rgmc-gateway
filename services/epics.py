@@ -1,6 +1,21 @@
 from services.supabase import supabase_req
 
 
+def add_epic_participant(epic_id: str, username: str) -> None:
+    """Ensures `username` is recorded as a participant on the epic — called
+    whenever a dev item under the epic is assigned to someone."""
+    if not epic_id or not username:
+        return
+    rows = supabase_req("GET", "/epics", params={"epic_id": f"eq.{epic_id}", "select": "participants"}) or []
+    if not rows:
+        return
+    participants = rows[0].get("participants") or []
+    if username in participants:
+        return
+    supabase_req("PATCH", "/epics", data={"participants": participants + [username]},
+                 params={"epic_id": f"eq.{epic_id}"})
+
+
 def build_epic_comment_feed(epic_id: str) -> list[dict]:
     """Merge epic_comments, dev-item activity logs, and issue resolution notes
     for an epic into a single chronological feed. Shared by the developer-board

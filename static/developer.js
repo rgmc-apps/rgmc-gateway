@@ -732,8 +732,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   document.addEventListener('click', e => {
-    if (!e.target.closest('#sysMultiWrap'))     closeSysDropdown();
-    if (!e.target.closest('#epicSysMultiWrap')) closeEpicSysDropdown();
+    if (!e.target.closest('#sysMultiWrap'))          closeSysDropdown();
+    if (!e.target.closest('#epicSysMultiWrap'))      closeEpicSysDropdown();
+    if (!e.target.closest('#epicParticipantsWrap'))  closeEpicParticipantsDropdown();
     if (!e.target.closest('#detailActionsWrap')) {
       const m = document.getElementById('detailActionsMenu');
       if (m) m.classList.remove('open');
@@ -3341,6 +3342,64 @@ function closeEpicSysDropdown() {
   document.getElementById('epicSysMultiWrap')?.classList.remove('is-open');
 }
 
+/* ── Epic participants dropdown (mirrors epic systems dropdown, users instead of systems) ── */
+function _buildEpicParticipantsChecklist(selectedUsernames = []) {
+  const dropdown = document.getElementById('epicParticipantsDropdown');
+  if (!dropdown) return;
+  const users = _allUsersCache || [];
+  if (!users.length) {
+    dropdown.innerHTML = '<div class="sys-multi-empty">No users available.</div>';
+    _updateEpicParticipantsLabel([]);
+    return;
+  }
+  dropdown.innerHTML = users.map(u => {
+    const checked = selectedUsernames.includes(u.username);
+    return `<label class="sys-multi-item${checked ? ' checked' : ''}">
+      <input type="checkbox" value="${escHtml(u.username)}" ${checked ? 'checked' : ''}
+             onchange="this.closest('.sys-multi-item').classList.toggle('checked',this.checked);_updateEpicParticipantsLabel()">
+      <span>${escHtml(_personDisplayName(u))}</span>
+    </label>`;
+  }).join('');
+  _updateEpicParticipantsLabel(selectedUsernames);
+}
+
+function _getSelectedEpicParticipants() {
+  const dropdown = document.getElementById('epicParticipantsDropdown');
+  if (!dropdown) return [];
+  return Array.from(dropdown.querySelectorAll('input[type="checkbox"]:checked')).map(cb => cb.value);
+}
+
+function _updateEpicParticipantsLabel(usernames) {
+  const label = document.getElementById('epicParticipantsLabel');
+  if (!label) return;
+  const selected = usernames !== undefined ? usernames : _getSelectedEpicParticipants();
+  if (!selected.length) {
+    label.textContent = '— None —';
+    label.classList.add('is-placeholder');
+    return;
+  }
+  const users = _allUsersCache || [];
+  label.textContent = selected.map(username => {
+    const u = users.find(u => u.username === username);
+    return u ? _personDisplayName(u) : username;
+  }).join(', ');
+  label.classList.remove('is-placeholder');
+}
+
+function toggleEpicParticipantsDropdown() {
+  const dropdown = document.getElementById('epicParticipantsDropdown');
+  const wrap     = document.getElementById('epicParticipantsWrap');
+  if (!dropdown) return;
+  const opening = !dropdown.classList.contains('open');
+  dropdown.classList.toggle('open', opening);
+  wrap?.classList.toggle('is-open', opening);
+}
+
+function closeEpicParticipantsDropdown() {
+  document.getElementById('epicParticipantsDropdown')?.classList.remove('open');
+  document.getElementById('epicParticipantsWrap')?.classList.remove('is-open');
+}
+
 /* ── Reporter / Assignee searchable combobox (epic modal) ──
    Free-text inputs backed by a filtered suggestion list from every user in
    the org; picking a suggestion also fills in that user's email. Typing a
@@ -4071,7 +4130,7 @@ async function quickChangeEpicStatus(epicId, newStatus, event) {
 }
 
 /* ── Epic detail modal ── */
-function openEpicModal(epicIdOrNull) {
+async function openEpicModal(epicIdOrNull) {
   const epic = epicIdOrNull ? _epics.find(e => e.epic_id === epicIdOrNull) : null;
   _editingEpicId = epic?.epic_id ?? null;
 
@@ -4089,6 +4148,8 @@ function openEpicModal(epicIdOrNull) {
   document.getElementById('epicAssigneeEmail').value = epic?.assignee_email ?? '';
 
   _buildEpicSysChecklist(Array.isArray(epic?.system_ids) ? epic.system_ids : []);
+  await _ensureAllUsers();
+  _buildEpicParticipantsChecklist(Array.isArray(epic?.participants) ? epic.participants : []);
 
   const deleteBtn  = document.getElementById('epicDeleteBtn');
   const addItemBtn = document.getElementById('epicAddItemBtn');
@@ -4116,6 +4177,7 @@ function openEpicModal(epicIdOrNull) {
 
 function closeEpicModal() {
   closeEpicSysDropdown();
+  closeEpicParticipantsDropdown();
   _closeAllPersonDropdowns();
   document.getElementById('epicDetailModal').classList.remove('open');
   const anyOpen = document.querySelector('.modal-overlay.open:not(#epicDetailModal)');
@@ -4221,6 +4283,7 @@ async function saveEpic() {
     epic_status:      document.getElementById('epicStatus').value,
     epic_description: document.getElementById('epicDesc').value.trim() || null,
     system_ids:       _getSelectedEpicSystemIds(),
+    participants:     _getSelectedEpicParticipants(),
     is_active:        document.getElementById('epicIsActive').checked,
     reporter_name:    document.getElementById('epicReporterName').value.trim()  || null,
     reporter_email:   document.getElementById('epicReporterEmail').value.trim() || null,

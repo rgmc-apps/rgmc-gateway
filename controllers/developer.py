@@ -5,7 +5,7 @@ from services.supabase import supabase_req, resolve_action_names
 from services.guards import _require_developer
 from services.sites import _invalidate_sites_cache, ping_system_by_id, SystemNotFoundError
 from services.email import send_issue_resolved_email, send_epic_item_created_email, send_epic_item_done_email
-from services.epics import build_epic_comment_feed
+from services.epics import build_epic_comment_feed, add_epic_participant
 from services.dev_performance import build_dev_performance_report
 from services import github as github_service
 
@@ -158,6 +158,11 @@ def dev_create_item():
                     send_epic_item_created_email(epic_row, created, _display_name_for(username))
             except Exception as exc:
                 current_app.logger.warning("dev_create_item: epic item-created notify failed: %s", exc)
+            if created.get("assigned_to"):
+                try:
+                    add_epic_participant(created["epic_id"], created["assigned_to"])
+                except Exception as exc:
+                    current_app.logger.warning("dev_create_item: add_epic_participant failed: %s", exc)
         return jsonify(created), 201
     except Exception as exc:
         current_app.logger.error("dev_create_item failed: %s", exc)
@@ -212,6 +217,14 @@ def dev_update_item(item_id):
     except Exception as exc:
         current_app.logger.error("dev_update_item failed: %s", exc)
         return jsonify({"error": "Failed to update item"}), 500
+
+    if rows and ("epic_id" in patch or "assigned_to" in patch):
+        updated = rows[0]
+        if updated.get("epic_id") and updated.get("assigned_to"):
+            try:
+                add_epic_participant(updated["epic_id"], updated["assigned_to"])
+            except Exception as exc:
+                current_app.logger.warning("dev_update_item: add_epic_participant failed: %s", exc)
 
     if notify_assigned:
         try:
@@ -821,6 +834,8 @@ def dev_create_epic():
         return jsonify({"error": "Epic name is required"}), 400
     raw_ids    = data.get("system_ids") or []
     system_ids = [s for s in raw_ids if s] if isinstance(raw_ids, list) else []
+    raw_participants = data.get("participants") or []
+    participants = list(dict.fromkeys(p for p in raw_participants if p)) if isinstance(raw_participants, list) else []
     epic_status = (data.get("epic_status") or "planning").strip()
     if epic_status not in ("planning", "active", "on_hold", "done", "cancelled"):
         epic_status = "planning"
@@ -828,6 +843,7 @@ def dev_create_epic():
         "epic_name":        name,
         "epic_description": (data.get("epic_description") or "").strip() or None,
         "system_ids":       system_ids or None,
+        "participants":     participants,
         "epic_status":      epic_status,
         "is_active":        bool(data.get("is_active", True)),
         "reporter_name":    (data.get("reporter_name") or "").strip() or None,
@@ -849,12 +865,15 @@ def dev_update_epic(epic_id):
     if err:
         return jsonify(err[0]), err[1]
     data    = request.get_json(silent=True) or {}
-    allowed = {"epic_name", "epic_description", "system_ids", "epic_status", "is_active",
+    allowed = {"epic_name", "epic_description", "system_ids", "participants", "epic_status", "is_active",
                "reporter_name", "reporter_email", "assignee_name", "assignee_email"}
     patch   = {k: v for k, v in data.items() if k in allowed}
     if "system_ids" in patch:
         ids = [s for s in (patch["system_ids"] or []) if s]
         patch["system_ids"] = ids or None
+    if "participants" in patch:
+        raw = patch["participants"] or []
+        patch["participants"] = list(dict.fromkeys(p for p in raw if p)) if isinstance(raw, list) else []
     if "epic_status" in patch and patch["epic_status"] not in ("planning", "active", "on_hold", "done", "cancelled"):
         return jsonify({"error": "Invalid epic_status"}), 400
     if not patch:
