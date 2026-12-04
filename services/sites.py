@@ -20,6 +20,32 @@ def favicon_url(url: str | None, size: int = 32) -> str | None:
     return f"https://www.google.com/s2/favicons?sz={size}&domain={host}"
 
 
+# Many systems use internal/vanity URLs (e.g. "*.cloud.run") that Google's
+# favicon service can never crawl, so for those we bundle a real icon pulled
+# from the system's own local codebase instead. Falls back to favicon_url()
+# for everything else.
+LOCAL_SYSTEM_ICONS = {
+    "travel-expense":         "system-icons/travel-expense.svg",
+    "creatives":              "system-icons/creatives.ico",
+    "production":             "system-icons/production.png",
+    "sbic-inventory-pick":    "system-icons/sbic-inventory-pick.png",
+    "sbic-manual-trigger":    "system-icons/sbic-manual-trigger.png",
+    "sbic-invoice-separator": "system-icons/sbic-invoice-separator.png",
+    "rgmc-gateway":           "logo.png",
+}
+
+
+def system_icon_url(system_id: str | None, primary_url: str | None) -> str | None:
+    """Prefers a bundled local icon for the system, falling back to favicon_url()."""
+    if system_id and system_id in LOCAL_SYSTEM_ICONS:
+        return f"/static/{LOCAL_SYSTEM_ICONS[system_id]}"
+    return favicon_url(primary_url)
+
+
+def site_icon_url(site: dict) -> str | None:
+    return system_icon_url(site.get("id"), site.get("primary_url"))
+
+
 class SystemNotFoundError(Exception):
     pass
 

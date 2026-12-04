@@ -112,7 +112,7 @@
         {% for site in rgmc_sites %}
         <div class="site-card">
           <div class="site-card-inner">
-            <div class="site-card-name">{% if site.primary_url %}<img src="{{ site.primary_url|favicon }}" alt="" class="site-card-icon" loading="lazy">{% endif %}{{ site.name }}{% if site.is_wip %}<span class="site-wip-badge">WIP</span>{% endif %}</div>
+            <div class="site-card-name">{% if site.primary_url %}<img src="{{ site|favicon }}" alt="" class="site-card-icon" loading="lazy">{% endif %}{{ site.name }}{% if site.is_wip %}<span class="site-wip-badge">WIP</span>{% endif %}</div>
             <div class="site-card-actions">
               {% if site.is_wip %}
               <span class="site-card-wip-note">
@@ -159,7 +159,7 @@
         {% for site in sbic_sites %}
         <div class="site-card">
           <div class="site-card-inner">
-            <div class="site-card-name">{% if site.primary_url %}<img src="{{ site.primary_url|favicon }}" alt="" class="site-card-icon" loading="lazy">{% endif %}{{ site.name }}{% if site.is_wip %}<span class="site-wip-badge">WIP</span>{% endif %}</div>
+            <div class="site-card-name">{% if site.primary_url %}<img src="{{ site|favicon }}" alt="" class="site-card-icon" loading="lazy">{% endif %}{{ site.name }}{% if site.is_wip %}<span class="site-wip-badge">WIP</span>{% endif %}</div>
             <div class="site-card-actions">
               {% if site.is_wip %}
               <span class="site-card-wip-note">
@@ -206,7 +206,7 @@
         {% for site in nav_sites %}
         <div class="site-card">
           <div class="site-card-inner">
-            <div class="site-card-name">{% if site.primary_url %}<img src="{{ site.primary_url|favicon }}" alt="" class="site-card-icon" loading="lazy">{% endif %}{{ site.name }}{% if site.is_wip %}<span class="site-wip-badge">WIP</span>{% endif %}</div>
+            <div class="site-card-name">{% if site.primary_url %}<img src="{{ site|favicon }}" alt="" class="site-card-icon" loading="lazy">{% endif %}{{ site.name }}{% if site.is_wip %}<span class="site-wip-badge">WIP</span>{% endif %}</div>
             <div class="site-card-actions">
               {% if site.is_wip %}
               <span class="site-card-wip-note">
@@ -254,7 +254,7 @@
         {% for site in windows_sites %}
         <div class="site-card">
           <div class="site-card-inner">
-            <div class="site-card-name">{% if site.primary_url %}<img src="{{ site.primary_url|favicon }}" alt="" class="site-card-icon" loading="lazy">{% endif %}{{ site.name }}{% if site.is_wip %}<span class="site-wip-badge">WIP</span>{% endif %}</div>
+            <div class="site-card-name">{% if site.primary_url %}<img src="{{ site|favicon }}" alt="" class="site-card-icon" loading="lazy">{% endif %}{{ site.name }}{% if site.is_wip %}<span class="site-wip-badge">WIP</span>{% endif %}</div>
             <div class="site-card-actions">
               {% if site.windows_launcher_url %}
               <a href="{{ site.windows_launcher_url }}" download class="btn btn-win-launch">
@@ -296,7 +296,7 @@
         {% for site in task_sites %}
         <div class="site-card">
           <div class="site-card-inner">
-            <div class="site-card-name">{% if site.primary_url %}<img src="{{ site.primary_url|favicon }}" alt="" class="site-card-icon" loading="lazy">{% endif %}{{ site.name }}{% if site.is_wip %}<span class="site-wip-badge">WIP</span>{% endif %}</div>
+            <div class="site-card-name">{% if site.primary_url %}<img src="{{ site|favicon }}" alt="" class="site-card-icon" loading="lazy">{% endif %}{{ site.name }}{% if site.is_wip %}<span class="site-wip-badge">WIP</span>{% endif %}</div>
             <div class="site-card-actions">
               {% if site.is_wip %}
               <span class="site-card-wip-note">
