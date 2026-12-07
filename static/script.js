@@ -646,22 +646,151 @@ function _dashBadgeHtml(color, label) {
   return `<span class="cl-type-badge" style="background:${color}1f;color:${color};border:1px solid ${color}3d;">${escapeHtml(label)}</span>`;
 }
 
-function _dashTrHtml(href, cells) {
-  return `<tr onclick="location.href='${href}'" style="cursor:pointer;">${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
+const _DASH_PAGE_SIZE = 10;
+const _dashPageState  = {}; // key -> { page, items, kind, hrefFn, rowFn, bodyId, pagingId, colspan, emptyMsg }
+
+function _dashTrHtml(key, id, cells) {
+  return `<tr onclick="_dashQuickView('${key}','${escapeHtml(String(id))}')" style="cursor:pointer;">${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
 }
 
-function _dashRenderCategory(bodyId, countId, colspan, items, rowFn, emptyMsg) {
-  const body  = document.getElementById(bodyId);
-  const count = document.getElementById(countId);
+function _dashRenderCategory(key, opts) {
+  const count = document.getElementById(opts.countId);
   if (count) {
-    count.textContent   = String(items.length);
-    count.style.display = items.length ? '' : 'none';
+    count.textContent   = String(opts.items.length);
+    count.style.display = opts.items.length ? '' : 'none';
   }
+  _dashPageState[key] = { page: _dashPageState[key]?.page || 1, ...opts };
+  _dashRenderPage(key);
+}
+
+function _dashRenderPage(key) {
+  const st = _dashPageState[key];
+  if (!st) return;
+  const total = st.items.length;
+  const pages = Math.max(1, Math.ceil(total / _DASH_PAGE_SIZE));
+  st.page = Math.min(Math.max(st.page, 1), pages);
+  const start = (st.page - 1) * _DASH_PAGE_SIZE;
+  const end   = Math.min(start + _DASH_PAGE_SIZE, total);
+
+  const body = document.getElementById(st.bodyId);
   if (body) {
-    body.innerHTML = items.length
-      ? items.map(rowFn).join('')
-      : `<tr><td colspan="${colspan}" class="dash-cat-empty">${escapeHtml(emptyMsg)}</td></tr>`;
+    const pageItems = st.items.slice(start, end);
+    body.innerHTML = pageItems.length
+      ? pageItems.map(st.rowFn).join('')
+      : `<tr><td colspan="${st.colspan}" class="dash-cat-empty">${escapeHtml(st.emptyMsg)}</td></tr>`;
   }
+  const pagingEl = document.getElementById(st.pagingId);
+  if (pagingEl) pagingEl.innerHTML = total > _DASH_PAGE_SIZE ? _dashPaginationHtml(key, total, start, end, pages, st.page) : '';
+}
+
+function _dashSetPage(key, page) {
+  const st = _dashPageState[key];
+  if (!st) return;
+  st.page = page;
+  _dashRenderPage(key);
+}
+
+function _dashPaginationHtml(key, total, start, end, pages, page) {
+  let pageButtons = '';
+  const maxVisible = 7;
+  if (pages <= maxVisible) {
+    for (let i = 1; i <= pages; i++) pageButtons += `<button class="iss-page-btn${i === page ? ' active' : ''}" onclick="_dashSetPage('${key}',${i})">${i}</button>`;
+  } else {
+    const left  = Math.max(2, page - 2);
+    const right = Math.min(pages - 1, page + 2);
+    pageButtons += `<button class="iss-page-btn${page === 1 ? ' active' : ''}" onclick="_dashSetPage('${key}',1)">1</button>`;
+    if (left > 2) pageButtons += `<span class="iss-page-ellipsis">…</span>`;
+    for (let i = left; i <= right; i++) pageButtons += `<button class="iss-page-btn${i === page ? ' active' : ''}" onclick="_dashSetPage('${key}',${i})">${i}</button>`;
+    if (right < pages - 1) pageButtons += `<span class="iss-page-ellipsis">…</span>`;
+    pageButtons += `<button class="iss-page-btn${page === pages ? ' active' : ''}" onclick="_dashSetPage('${key}',${pages})">${pages}</button>`;
+  }
+  return `<div class="iss-pagination">
+    <span class="iss-page-info">Showing ${start + 1}–${end} of ${total}</span>
+    <div class="iss-page-controls">
+      <button class="iss-page-nav" onclick="_dashSetPage('${key}',${page - 1})" ${page === 1 ? 'disabled' : ''}>
+        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      ${pageButtons}
+      <button class="iss-page-nav" onclick="_dashSetPage('${key}',${page + 1})" ${page === pages ? 'disabled' : ''}>
+        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+    </div>
+  </div>`;
+}
+
+/* ── Dashboard quick-view modal — pops up in place instead of navigating first ── */
+function _dashQvRow(label, valueHtml) {
+  return `<div class="dash-qv-row"><span class="dash-qv-label">${escapeHtml(label)}</span><span class="dash-qv-value">${valueHtml}</span></div>`;
+}
+
+function _dashQvContent(kind, item) {
+  if (kind === 'teamtask') {
+    const slug = item.status || 'open';
+    return {
+      title: item.title || 'Untitled task',
+      meta:  item.task_code || '',
+      rows: [
+        _dashQvRow('Status', _dashBadgeHtml(_MW_TASK_STATUS_COLOR[slug] || '#6b7280', slug)),
+        item.due_date ? _dashQvRow('Due', escapeHtml(_mwFormatDate(item.due_date))) : '',
+        item.description ? _dashQvRow('Description', escapeHtml(_clStripHtml(item.description))) : '',
+      ].join(''),
+    };
+  }
+  if (kind === 'admintask') {
+    return {
+      title: item.task_name || 'Untitled task',
+      meta:  '',
+      rows: [
+        _dashQvRow('Status', _dashBadgeHtml('#6b7280', item.status || 'open')),
+        item.description ? _dashQvRow('Description', escapeHtml(_clStripHtml(item.description))) : '',
+      ].join(''),
+    };
+  }
+  if (kind === 'devitem') {
+    const status = item.status || 'pending';
+    const color  = _MW_DEV_STATUS_COLOR[status] || '#6b7280';
+    const label  = _MW_DEV_STATUS_LABEL[status] || status;
+    return {
+      title: item.title || 'Untitled item',
+      meta:  item.dev_item_code || '',
+      rows: [
+        _dashQvRow('Status', _dashBadgeHtml(color, label)),
+        item.description ? _dashQvRow('Description', escapeHtml(_clStripHtml(item.description))) : '',
+      ].join(''),
+    };
+  }
+  // issue
+  const status = item.status || 'open';
+  const color   = _MW_ISSUE_STATUS_COLOR[status] || '#6b7280';
+  const label   = _MW_ISSUE_STATUS_LABEL[status] || status;
+  return {
+    title: item.title || _clStripHtml(item.description) || 'Untitled issue',
+    meta:  item.ticket_number || '',
+    rows: [
+      _dashQvRow('Status', _dashBadgeHtml(color, label)),
+      item.priority ? _dashQvRow('Priority', escapeHtml(item.priority)) : '',
+      _dashQvRow('Reported', _dashFmtDate(item.created_at)),
+      item.description ? _dashQvRow('Description', escapeHtml(_clStripHtml(item.description).slice(0, 400))) : '',
+    ].join(''),
+  };
+}
+
+function _dashQuickView(key, id) {
+  const st = _dashPageState[key];
+  const item = st?.items.find(i => String(i.id) === id);
+  if (!st || !item) return;
+  const { title, meta, rows } = _dashQvContent(st.kind, item);
+  document.getElementById('dashQvTitle').textContent   = title;
+  document.getElementById('dashQvMeta').textContent    = meta;
+  document.getElementById('dashQvBody').innerHTML      = rows;
+  document.getElementById('dashQvOpenLink').href       = st.hrefFn(item);
+  document.getElementById('dashQuickViewModal').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeDashQuickView() {
+  document.getElementById('dashQuickViewModal').classList.remove('open');
+  document.body.style.overflow = '';
 }
 
 function _dashStatTile(value, label) {
@@ -708,68 +837,95 @@ async function loadDashboard(session) {
   const myIssuesArr   = Array.isArray(myIssues) ? myIssues : [];
   const filedArr      = Array.isArray(filedIssues) ? filedIssues : [];
 
-  _dashRenderCategory('dashTeamTasksList', 'dashTeamTasksCount', 4, tasksArr, t => {
-    const slug  = t.status || 'open';
-    const color = _MW_TASK_STATUS_COLOR[slug] || '#6b7280';
-    return _dashTrHtml(`/workspace?task=${encodeURIComponent(t.id)}`, [
-      t.task_code ? escapeHtml(t.task_code) : '—',
-      escapeHtml((t.title || 'Untitled').slice(0, 96)),
-      _dashBadgeHtml(color, slug),
-      t.due_date ? escapeHtml(_mwFormatDate(t.due_date)) : '—',
-    ]);
-  }, 'No team tasks assigned to or created by you.');
+  _dashRenderCategory('teamtasks', {
+    bodyId: 'dashTeamTasksList', pagingId: 'dashTeamTasksPaging', countId: 'dashTeamTasksCount',
+    colspan: 4, items: tasksArr, kind: 'teamtask',
+    hrefFn: t => `/workspace?task=${encodeURIComponent(t.id)}`,
+    emptyMsg: 'No team tasks assigned to or created by you.',
+    rowFn: t => {
+      const slug  = t.status || 'open';
+      const color = _MW_TASK_STATUS_COLOR[slug] || '#6b7280';
+      return _dashTrHtml('teamtasks', t.id, [
+        t.task_code ? escapeHtml(t.task_code) : '—',
+        escapeHtml((t.title || 'Untitled').slice(0, 96)),
+        _dashBadgeHtml(color, slug),
+        t.due_date ? escapeHtml(_mwFormatDate(t.due_date)) : '—',
+      ]);
+    },
+  });
 
   if (showAdmin) {
-    _dashRenderCategory('dashAdminTasksList', 'dashAdminTasksCount', 2, adminTasks, t => {
-      const slug = t.status || 'open';
-      return _dashTrHtml(`/tasks?task=${encodeURIComponent(t.id)}`, [
+    _dashRenderCategory('admintasks', {
+      bodyId: 'dashAdminTasksList', pagingId: 'dashAdminTasksPaging', countId: 'dashAdminTasksCount',
+      colspan: 2, items: adminTasks, kind: 'admintask',
+      hrefFn: t => `/tasks?task=${encodeURIComponent(t.id)}`,
+      emptyMsg: 'No admin tasks assigned to or created by you.',
+      rowFn: t => _dashTrHtml('admintasks', t.id, [
         escapeHtml((t.task_name || 'Untitled').slice(0, 96)),
-        _dashBadgeHtml('#6b7280', slug),
-      ]);
-    }, 'No admin tasks assigned to or created by you.');
+        _dashBadgeHtml('#6b7280', t.status || 'open'),
+      ]),
+    });
   }
 
   if (showDev) {
-    _dashRenderCategory('dashDevItemsList', 'dashDevItemsCount', 3, devItems, d => {
-      const status = d.status || 'pending';
-      const color  = _MW_DEV_STATUS_COLOR[status] || '#6b7280';
-      const label  = _MW_DEV_STATUS_LABEL[status] || status;
-      return _dashTrHtml(`/developer?item=${encodeURIComponent(d.id)}`, [
-        d.dev_item_code ? escapeHtml(d.dev_item_code) : '—',
-        escapeHtml((d.title || 'Untitled').slice(0, 96)),
-        _dashBadgeHtml(color, label),
-      ]);
-    }, 'No dev items assigned to or created by you.');
+    _dashRenderCategory('devitems', {
+      bodyId: 'dashDevItemsList', pagingId: 'dashDevItemsPaging', countId: 'dashDevItemsCount',
+      colspan: 3, items: devItems, kind: 'devitem',
+      hrefFn: d => `/developer?item=${encodeURIComponent(d.id)}`,
+      emptyMsg: 'No dev items assigned to or created by you.',
+      rowFn: d => {
+        const status = d.status || 'pending';
+        const color  = _MW_DEV_STATUS_COLOR[status] || '#6b7280';
+        const label  = _MW_DEV_STATUS_LABEL[status] || status;
+        return _dashTrHtml('devitems', d.id, [
+          d.dev_item_code ? escapeHtml(d.dev_item_code) : '—',
+          escapeHtml((d.title || 'Untitled').slice(0, 96)),
+          _dashBadgeHtml(color, label),
+        ]);
+      },
+    });
   }
 
-  _dashRenderCategory('dashIssuesAssignedList', 'dashIssuesAssignedCount', 5, myIssuesArr, iss => {
-    const status = iss.status || 'open';
-    const color   = _MW_ISSUE_STATUS_COLOR[status] || '#6b7280';
-    const label   = _MW_ISSUE_STATUS_LABEL[status] || status;
-    const title   = escapeHtml((iss.title || _clStripHtml(iss.description) || 'Untitled issue').slice(0, 96));
-    return _dashTrHtml(`/admin/issues/${encodeURIComponent(iss.id)}`, [
-      iss.ticket_number ? escapeHtml(iss.ticket_number) : '—',
-      title,
-      _dashBadgeHtml(color, label),
-      iss.priority ? escapeHtml(iss.priority) : '—',
-      _dashFmtDate(iss.created_at),
-    ]);
-  }, 'No issues currently assigned to you.');
+  _dashRenderCategory('issuesassigned', {
+    bodyId: 'dashIssuesAssignedList', pagingId: 'dashIssuesAssignedPaging', countId: 'dashIssuesAssignedCount',
+    colspan: 5, items: myIssuesArr, kind: 'issue',
+    hrefFn: iss => `/admin/issues/${encodeURIComponent(iss.id)}`,
+    emptyMsg: 'No issues currently assigned to you.',
+    rowFn: iss => {
+      const status = iss.status || 'open';
+      const color   = _MW_ISSUE_STATUS_COLOR[status] || '#6b7280';
+      const label   = _MW_ISSUE_STATUS_LABEL[status] || status;
+      const title   = escapeHtml((iss.title || _clStripHtml(iss.description) || 'Untitled issue').slice(0, 96));
+      return _dashTrHtml('issuesassigned', iss.id, [
+        iss.ticket_number ? escapeHtml(iss.ticket_number) : '—',
+        title,
+        _dashBadgeHtml(color, label),
+        iss.priority ? escapeHtml(iss.priority) : '—',
+        _dashFmtDate(iss.created_at),
+      ]);
+    },
+  });
 
   // Issues I Filed — dedicated table
-  _dashRenderCategory('filedIssuesBody', 'filedIssuesCount', 5, filedArr, iss => {
-    const status = iss.status || 'open';
-    const color   = _MW_ISSUE_STATUS_COLOR[status] || '#6b7280';
-    const label   = _MW_ISSUE_STATUS_LABEL[status] || status;
-    const title   = escapeHtml((iss.title || _clStripHtml(iss.description) || 'Untitled issue').slice(0, 96));
-    return _dashTrHtml(`/admin/issues/${encodeURIComponent(iss.id)}`, [
-      iss.ticket_number ? escapeHtml(iss.ticket_number) : '—',
-      title,
-      _dashBadgeHtml(color, label),
-      iss.priority ? escapeHtml(iss.priority) : '—',
-      _dashFmtDate(iss.created_at),
-    ]);
-  }, "You haven't filed any issues yet.");
+  _dashRenderCategory('filedissues', {
+    bodyId: 'filedIssuesBody', pagingId: 'filedIssuesPaging', countId: 'filedIssuesCount',
+    colspan: 5, items: filedArr, kind: 'issue',
+    hrefFn: iss => `/admin/issues/${encodeURIComponent(iss.id)}`,
+    emptyMsg: "You haven't filed any issues yet.",
+    rowFn: iss => {
+      const status = iss.status || 'open';
+      const color   = _MW_ISSUE_STATUS_COLOR[status] || '#6b7280';
+      const label   = _MW_ISSUE_STATUS_LABEL[status] || status;
+      const title   = escapeHtml((iss.title || _clStripHtml(iss.description) || 'Untitled issue').slice(0, 96));
+      return _dashTrHtml('filedissues', iss.id, [
+        iss.ticket_number ? escapeHtml(iss.ticket_number) : '—',
+        title,
+        _dashBadgeHtml(color, label),
+        iss.priority ? escapeHtml(iss.priority) : '—',
+        _dashFmtDate(iss.created_at),
+      ]);
+    },
+  });
 
   // Summary analytics strip
   const statsEl = document.getElementById('dashStats');

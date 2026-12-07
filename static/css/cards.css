@@ -185,6 +185,29 @@
 }
 
 
+/* ── My Dashboard — quick-view modal field rows ── */
+.dash-qv-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.dash-qv-row:last-child { border-bottom: none; }
+.dash-qv-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+.dash-qv-value {
+  font-size: 13.5px;
+  color: var(--text-primary);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
 /* ── My Dashboard — category rows (reuses "mw-*" naming from the old My Active Work panel) ── */
 .dash-stats {
   display: grid;

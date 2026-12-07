@@ -95,6 +95,7 @@
               </tbody>
             </table>
           </div>
+          <div id="dashTeamTasksPaging"></div>
         </div>
       </section>
 
@@ -118,6 +119,7 @@
               <tbody id="dashAdminTasksList"></tbody>
             </table>
           </div>
+          <div id="dashAdminTasksPaging"></div>
         </div>
       </section>
 
@@ -141,6 +143,7 @@
               <tbody id="dashDevItemsList"></tbody>
             </table>
           </div>
+          <div id="dashDevItemsPaging"></div>
         </div>
       </section>
 
@@ -163,6 +166,7 @@
               </tbody>
             </table>
           </div>
+          <div id="dashIssuesAssignedPaging"></div>
         </div>
       </section>
 
@@ -191,10 +195,29 @@
               </tbody>
             </table>
           </div>
+          <div id="filedIssuesPaging"></div>
         </div>
       </section>
 
     </div><!-- /gwTabPanel-dashboard -->
+
+    <!-- Dashboard quick-view modal — shows a row's key details in place, no page navigation -->
+    <div class="modal-overlay" id="dashQuickViewModal" onclick="if(event.target===this) closeDashQuickView()">
+      <div class="modal" style="max-width:480px;">
+        <div class="modal-header">
+          <div>
+            <h3 class="modal-title" id="dashQvTitle">Quick view</h3>
+            <p class="modal-site-name" id="dashQvMeta"></p>
+          </div>
+          <button class="modal-close" onclick="closeDashQuickView()" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body" id="dashQvBody"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn-modal-cancel" onclick="closeDashQuickView()">Close</button>
+          <a class="btn-modal-submit" id="dashQvOpenLink" href="#" style="text-decoration:none;">Open full view</a>
+        </div>
+      </div>
+    </div>
 
     <div class="gw-tab-panel" id="gwTabPanel-systems" role="tabpanel" aria-labelledby="gwTabBtn-systems" hidden>
 
