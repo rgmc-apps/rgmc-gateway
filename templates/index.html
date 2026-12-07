@@ -55,10 +55,6 @@
         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 16 14"/></svg>
         Recent Changes
       </button>
-      <button type="button" class="gw-tab" id="gwTabBtn-discussions" role="tab" aria-selected="false" aria-controls="gwTabPanel-discussions" onclick="switchPortalTab('discussions')">
-        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        Discussions
-      </button>
       <button type="button" class="gw-tab" id="gwTabBtn-access" role="tab" aria-selected="false" aria-controls="gwTabPanel-access" onclick="switchPortalTab('access')">
         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
         Your Access
@@ -78,6 +74,10 @@
           <h2 class="section-title">Team Tasks</h2>
           <span class="mw-col-count" id="dashTeamTasksCount" style="display:none;"></span>
           <div class="cl-sec-controls">
+            <select class="dg-group-select" onchange="_dashSetStatusFilter('teamtasks', this.value)" title="Filter by status" style="height:28px;font-size:12px;min-width:140px;">
+              <option value="active" selected>Open / In Progress</option>
+              <option value="all">All (incl. Done)</option>
+            </select>
             <a href="/workspace" class="mw-view-all" style="margin:0;padding:0;border:none;">Manage in Workspace
               <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </a>
@@ -104,6 +104,10 @@
           <h2 class="section-title">Admin Tasks</h2>
           <span class="mw-col-count" id="dashAdminTasksCount" style="display:none;"></span>
           <div class="cl-sec-controls">
+            <select class="dg-group-select" onchange="_dashSetStatusFilter('admintasks', this.value)" title="Filter by status" style="height:28px;font-size:12px;min-width:140px;">
+              <option value="active" selected>Open / In Progress</option>
+              <option value="all">All (incl. Done)</option>
+            </select>
             <a href="/tasks" class="mw-view-all" style="margin:0;padding:0;border:none;">Open Tasks Board
               <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </a>
@@ -128,6 +132,10 @@
           <h2 class="section-title">Dev Items</h2>
           <span class="mw-col-count" id="dashDevItemsCount" style="display:none;"></span>
           <div class="cl-sec-controls">
+            <select class="dg-group-select" onchange="_dashSetStatusFilter('devitems', this.value)" title="Filter by status" style="height:28px;font-size:12px;min-width:140px;">
+              <option value="active" selected>Open / In Progress</option>
+              <option value="all">All (incl. Done)</option>
+            </select>
             <a href="/developer" class="mw-view-all" style="margin:0;padding:0;border:none;">Open Dev Board
               <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </a>
@@ -152,6 +160,10 @@
           <h2 class="section-title">Issues Assigned to Me</h2>
           <span class="mw-col-count" id="dashIssuesAssignedCount" style="display:none;"></span>
           <div class="cl-sec-controls">
+            <select class="dg-group-select" onchange="_dashSetStatusFilter('issuesassigned', this.value)" title="Filter by status" style="height:28px;font-size:12px;min-width:140px;">
+              <option value="active" selected>Open / In Progress</option>
+              <option value="all">All (incl. Done)</option>
+            </select>
             <button class="sec-toggle-btn" onclick="toggleSection('dash-issues-assigned')" title="Collapse section" aria-label="Collapse Issues Assigned to Me">
               <svg class="sec-toggle-icon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
             </button>
@@ -176,6 +188,10 @@
           <h2 class="section-title">Issues I Filed</h2>
           <span class="mw-col-count" id="filedIssuesCount" style="display:none;"></span>
           <div class="cl-sec-controls">
+            <select class="dg-group-select" onchange="_dashSetStatusFilter('filedissues', this.value)" title="Filter by status" style="height:28px;font-size:12px;min-width:140px;">
+              <option value="active" selected>Open / In Progress</option>
+              <option value="all">All (incl. Done)</option>
+            </select>
             <a href="/workspace?issues=filed" class="mw-view-all" style="margin:0;padding:0;border:none;">Manage in Workspace
               <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </a>
@@ -199,6 +215,24 @@
         </div>
       </section>
 
+      <!-- Discussions -->
+      <section class="section" id="discussionsSection" data-sec="discussions">
+        <div class="section-label" id="discussionsLabel">
+          <h2 class="section-title">Discussions</h2>
+          <span class="mw-col-count" id="discussionsCount" style="display:none;"></span>
+          <div class="cl-sec-controls">
+            <button class="sec-toggle-btn" onclick="toggleSection('discussions')" title="Collapse section" aria-label="Collapse Discussions">
+              <svg class="sec-toggle-icon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="section-body" id="sb-discussions">
+          <div class="changelog-feed" id="discussionsFeed">
+            <div class="health-loading"><div class="spinner"></div><span>Loading discussions…</span></div>
+          </div>
+        </div><!-- /sb-discussions -->
+      </section>
+
     </div><!-- /gwTabPanel-dashboard -->
 
     <!-- Dashboard quick-view modal — shows a row's key details in place, no page navigation -->
@@ -211,10 +245,12 @@
           </div>
           <button class="modal-close" onclick="closeDashQuickView()" aria-label="Close">&times;</button>
         </div>
-        <div class="modal-body" id="dashQvBody"></div>
-        <div class="modal-footer">
-          <button type="button" class="btn-modal-cancel" onclick="closeDashQuickView()">Close</button>
-          <a class="btn-modal-submit" id="dashQvOpenLink" href="#" style="text-decoration:none;">Open full view</a>
+        <div class="modal-body">
+          <div id="dashQvBody"></div>
+          <div class="modal-actions">
+            <button type="button" class="btn-modal-cancel" onclick="closeDashQuickView()">Close</button>
+            <a class="btn-modal-submit" id="dashQvOpenLink" href="#" style="text-decoration:none;">Open full view</a>
+          </div>
         </div>
       </div>
     </div>
@@ -551,28 +587,6 @@
     </section>
 
     </div><!-- /gwTabPanel-changes -->
-
-    <div class="gw-tab-panel" id="gwTabPanel-discussions" role="tabpanel" aria-labelledby="gwTabBtn-discussions" hidden>
-
-    <!-- Discussions -->
-    <section class="section" id="discussionsSection" data-sec="discussions">
-      <div class="section-label" id="discussionsLabel">
-        <h2 class="section-title">Discussions</h2>
-        <span class="mw-col-count" id="discussionsCount" style="display:none;"></span>
-        <div class="cl-sec-controls">
-          <button class="sec-toggle-btn" onclick="toggleSection('discussions')" title="Collapse section" aria-label="Collapse Discussions">
-            <svg class="sec-toggle-icon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
-          </button>
-        </div>
-      </div>
-      <div class="section-body" id="sb-discussions">
-        <div class="changelog-feed" id="discussionsFeed">
-          <div class="health-loading"><div class="spinner"></div><span>Loading discussions…</span></div>
-        </div>
-      </div><!-- /sb-discussions -->
-    </section>
-
-    </div><!-- /gwTabPanel-discussions -->
 
     <div class="gw-tab-panel" id="gwTabPanel-access" role="tabpanel" aria-labelledby="gwTabBtn-access" hidden>
       <div class="gw-access-grid">

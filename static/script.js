@@ -596,7 +596,7 @@ function applySession(session) {
   // 12. Load Developer Status sidebar widget (developers/admins only)
   loadDevStatus(session);
 
-  // 13. Load Discussions tab
+  // 13. Load Discussions (now part of My Dashboard tab)
   loadDiscussions(session);
 }
 
@@ -647,20 +647,48 @@ function _dashBadgeHtml(color, label) {
 }
 
 const _DASH_PAGE_SIZE = 10;
-const _dashPageState  = {}; // key -> { page, items, kind, hrefFn, rowFn, bodyId, pagingId, colspan, emptyMsg }
+const _dashPageState  = {}; // key -> { page, filter, allItems, items, kind, hrefFn, rowFn, bodyId, pagingId, colspan, emptyMsg, doneStatuses }
 
 function _dashTrHtml(key, id, cells) {
   return `<tr onclick="_dashQuickView('${key}','${escapeHtml(String(id))}')" style="cursor:pointer;">${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
 }
 
 function _dashRenderCategory(key, opts) {
-  const count = document.getElementById(opts.countId);
+  const prev = _dashPageState[key];
+  _dashPageState[key] = {
+    bodyId: opts.bodyId, pagingId: opts.pagingId, countId: opts.countId,
+    colspan: opts.colspan, kind: opts.kind, hrefFn: opts.hrefFn, rowFn: opts.rowFn,
+    emptyMsg: opts.emptyMsg, doneStatuses: opts.doneStatuses || [],
+    allItems: opts.items,
+    page:   prev?.page   || 1,
+    filter: prev?.filter || 'active',
+  };
+  _dashApplyFilter(key);
+}
+
+function _dashFilteredItems(st) {
+  if (st.filter === 'all' || !st.doneStatuses.length) return st.allItems;
+  return st.allItems.filter(i => !st.doneStatuses.includes(String(i.status || '').toLowerCase()));
+}
+
+function _dashApplyFilter(key) {
+  const st = _dashPageState[key];
+  if (!st) return;
+  st.items = _dashFilteredItems(st);
+  const count = document.getElementById(st.countId);
   if (count) {
-    count.textContent   = String(opts.items.length);
-    count.style.display = opts.items.length ? '' : 'none';
+    count.textContent   = String(st.items.length);
+    count.style.display = st.items.length ? '' : 'none';
   }
-  _dashPageState[key] = { page: _dashPageState[key]?.page || 1, ...opts };
   _dashRenderPage(key);
+}
+
+function _dashSetStatusFilter(key, value) {
+  const st = _dashPageState[key];
+  if (!st) return;
+  st.filter = value;
+  st.page   = 1;
+  _dashApplyFilter(key);
 }
 
 function _dashRenderPage(key) {
@@ -839,7 +867,7 @@ async function loadDashboard(session) {
 
   _dashRenderCategory('teamtasks', {
     bodyId: 'dashTeamTasksList', pagingId: 'dashTeamTasksPaging', countId: 'dashTeamTasksCount',
-    colspan: 4, items: tasksArr, kind: 'teamtask',
+    colspan: 4, items: tasksArr, kind: 'teamtask', doneStatuses: ['done'],
     hrefFn: t => `/workspace?task=${encodeURIComponent(t.id)}`,
     emptyMsg: 'No team tasks assigned to or created by you.',
     rowFn: t => {
@@ -857,7 +885,7 @@ async function loadDashboard(session) {
   if (showAdmin) {
     _dashRenderCategory('admintasks', {
       bodyId: 'dashAdminTasksList', pagingId: 'dashAdminTasksPaging', countId: 'dashAdminTasksCount',
-      colspan: 2, items: adminTasks, kind: 'admintask',
+      colspan: 2, items: adminTasks, kind: 'admintask', doneStatuses: ['done', 'closed'],
       hrefFn: t => `/tasks?task=${encodeURIComponent(t.id)}`,
       emptyMsg: 'No admin tasks assigned to or created by you.',
       rowFn: t => _dashTrHtml('admintasks', t.id, [
@@ -870,7 +898,7 @@ async function loadDashboard(session) {
   if (showDev) {
     _dashRenderCategory('devitems', {
       bodyId: 'dashDevItemsList', pagingId: 'dashDevItemsPaging', countId: 'dashDevItemsCount',
-      colspan: 3, items: devItems, kind: 'devitem',
+      colspan: 3, items: devItems, kind: 'devitem', doneStatuses: ['done'],
       hrefFn: d => `/developer?item=${encodeURIComponent(d.id)}`,
       emptyMsg: 'No dev items assigned to or created by you.',
       rowFn: d => {
@@ -888,7 +916,7 @@ async function loadDashboard(session) {
 
   _dashRenderCategory('issuesassigned', {
     bodyId: 'dashIssuesAssignedList', pagingId: 'dashIssuesAssignedPaging', countId: 'dashIssuesAssignedCount',
-    colspan: 5, items: myIssuesArr, kind: 'issue',
+    colspan: 5, items: myIssuesArr, kind: 'issue', doneStatuses: ['resolved', 'closed', 'cancelled'],
     hrefFn: iss => `/admin/issues/${encodeURIComponent(iss.id)}`,
     emptyMsg: 'No issues currently assigned to you.',
     rowFn: iss => {
@@ -909,7 +937,7 @@ async function loadDashboard(session) {
   // Issues I Filed — dedicated table
   _dashRenderCategory('filedissues', {
     bodyId: 'filedIssuesBody', pagingId: 'filedIssuesPaging', countId: 'filedIssuesCount',
-    colspan: 5, items: filedArr, kind: 'issue',
+    colspan: 5, items: filedArr, kind: 'issue', doneStatuses: ['resolved', 'closed', 'cancelled'],
     hrefFn: iss => `/admin/issues/${encodeURIComponent(iss.id)}`,
     emptyMsg: "You haven't filed any issues yet.",
     rowFn: iss => {
@@ -2186,7 +2214,7 @@ function _applySectionStates() {
 
 /* ── Portal Tabs ── */
 
-const _GW_TABS = ['dashboard', 'systems', 'health', 'changes', 'discussions', 'access'];
+const _GW_TABS = ['dashboard', 'systems', 'health', 'changes', 'access'];
 const _GW_TAB_KEY = 'rgmc-portal-tab';
 
 function switchPortalTab(name) {
