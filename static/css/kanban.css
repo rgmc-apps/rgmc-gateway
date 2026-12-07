@@ -886,6 +886,26 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   font-size: 12px;
   color: var(--text-muted);
 }
+.sys-item-preview-popover {
+  display: none;
+  position: fixed;
+  width: 220px;
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--bg-modal);
+  border: 1px solid var(--gold-border);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+  padding: 8px;
+  z-index: 400;
+}
+.sys-item-preview-popover img {
+  display: block;
+  width: 100%;
+  border-radius: 4px;
+  margin-bottom: 6px;
+}
+.sys-item-preview-popover img:last-child { margin-bottom: 0; }
 .sys-wip-tag {
   display: inline-flex;
   align-items: center;

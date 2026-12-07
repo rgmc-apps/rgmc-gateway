@@ -144,6 +144,7 @@
                 </button>
                 <div class="sys-multi-dropdown" id="hdSubcategoryDropdown"></div>
               </div>
+              <div class="sys-item-preview-popover" id="hdSysPreviewPopover"></div>
               <input type="hidden" id="hdSubcategory" name="request_subcategory">
             </div>
           </div>
@@ -158,8 +159,9 @@
 
           <!-- Short Description -->
           <div class="form-group form-group-full">
-            <label class="form-label" for="hdTitle">Short Description of the Issue
-              <span class="form-label-hint">(optional)</span>
+            <label class="form-label" for="hdTitle"><span id="hdTitleLabelText">Short Description of the Issue</span>
+              <span class="required" id="hdTitleRequiredMark" style="display:none;">*</span>
+              <span class="form-label-hint" id="hdTitleHint">(optional)</span>
             </label>
             <input class="form-input" type="text" id="hdTitle" name="title"
               placeholder="e.g. Cannot log in to the system">
@@ -169,7 +171,7 @@
 
           <!-- Full Description -->
           <div class="form-group form-group-full">
-            <label class="form-label" for="hdDescription">Specific Issues / Concerns <span class="required">*</span></label>
+            <label class="form-label" for="hdDescription"><span id="hdDescLabelText">Specific Issues / Concerns</span> <span class="required">*</span></label>
             <textarea class="form-input form-textarea ri-textarea" id="hdDescription" name="description" rows="5"
               placeholder="Describe the issue in detail — when it started, what you were doing, any error messages…"></textarea>
           </div>

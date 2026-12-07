@@ -1894,6 +1894,14 @@ document.addEventListener('DOMContentLoaded', () => {
   loadUtStatuses(); // pre-load statuses so the kanban is ready when user clicks Tasks tab
   initUtPhysicsDrag();
 
+  /* Deep-link to a specific task via ?task=<id> (from the home page dashboard) */
+  const taskParam = new URLSearchParams(location.search).get('task');
+  if (taskParam) {
+    switchTab('tasks');
+    _taskFilter = 'involved';
+    loadUtStatuses().then(() => loadTasks()).then(() => openUtModal(taskParam));
+  }
+
   /* Show Team Config tab for dept heads / admins / management */
   if (session && (session.isDepartmentHead || session.isAdmin || session.isManagement)) {
     const cfgTabBtn = document.getElementById('ws-tab-config-btn');

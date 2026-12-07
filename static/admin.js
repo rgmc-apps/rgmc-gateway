@@ -77,6 +77,15 @@ let _issFilteredRows    = [];
 let _linkedTargetIds    = new Set(); // IDs that other issues point to (reverse-link detection)
 let _userTaskCodeCache  = {};        // user_task id -> task_code
 
+/* ── Discussions state ── */
+let _discussionsCache   = [];
+let _editingDiscId      = null;
+let _discComments       = [];
+let _discDeptId         = null;
+let _discDeptName       = '';
+let _discDeptsCache     = null;
+let _discCreateItemsMode = null;     // 'dev' | 'task'
+
 /* ── Common Fixes state ── */
 let _cfCache              = null;
 let _editingFixId         = null;
@@ -316,6 +325,7 @@ function switchTab(tab) {
   if (tab === 'devperf')    loadDevPerf();
   if (tab === 'config')     _loadCurrentConfigSub();
   if (tab === 'outages')    loadOutages();
+  if (tab === 'discussions') loadDiscussions();
 }
 
 function switchStatus(status) {
@@ -3127,8 +3137,8 @@ async function openIssueModal(id) {
   }
 
   // Actions submenu state: hide all promote options once any promotion exists
-  const anyPromoted = !!(issue.dev_item_id || issue.task_id || issue.user_task_id || issue.epic_id);
-  ['issPromoteDevBtn', 'issPromoteTaskBtn', 'issPromoteUserTaskBtn', 'issPromoteEpicBtn'].forEach(id => {
+  const anyPromoted = !!(issue.dev_item_id || issue.task_id || issue.user_task_id || issue.epic_id || issue.discussion_id);
+  ['issPromoteDevBtn', 'issPromoteTaskBtn', 'issPromoteUserTaskBtn', 'issPromoteEpicBtn', 'issPromoteDiscBtn'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = anyPromoted ? 'none' : '';
   });
@@ -3766,6 +3776,96 @@ async function submitPromoteEpic() {
   }
 }
 
+async function promoteIssueToDiscussion() {
+  if (!_editingIssueId) return;
+  _closeIssActionsMenu();
+  await _ensureAllUsers();
+  const issue = _issuesCache.find(i => i.id === _editingIssueId);
+  const nameEl = document.getElementById('promoteDiscTitle');
+  if (nameEl) nameEl.value = issue?.title || '';
+  const errEl = document.getElementById('promoteDiscError');
+  if (errEl) errEl.style.display = 'none';
+  const submitBtn = document.getElementById('promoteDiscSubmitBtn');
+  if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Promote'; }
+  const preselect = issue?.assigned_to ? [issue.assigned_to] : [];
+  _buildPromoteDiscParticipantsChecklist(preselect);
+  document.getElementById('promoteDiscModal').classList.add('open');
+  setTimeout(() => nameEl?.focus(), 80);
+}
+
+function closePromoteDiscModal() {
+  document.getElementById('promoteDiscModal').classList.remove('open');
+}
+
+function _buildPromoteDiscParticipantsChecklist(selectedUsernames = []) {
+  const dropdown = document.getElementById('promoteDiscParticipantsDropdown');
+  if (!dropdown) return;
+  const users = _usersCache || [];
+  dropdown.innerHTML = users.length
+    ? users.map(u => {
+        const checked = selectedUsernames.includes(u.username);
+        return `<label class="sys-multi-item${checked ? ' checked' : ''}">
+          <input type="checkbox" value="${escHtml(u.username)}" ${checked ? 'checked' : ''}
+                 onchange="this.closest('.sys-multi-item').classList.toggle('checked',this.checked);_updatePromoteDiscParticipantsLabel()">
+          <span>${escHtml(_fullNameForUsername(u.username))}</span>
+        </label>`;
+      }).join('')
+    : '<div class="sys-multi-empty">No users available.</div>';
+  _updatePromoteDiscParticipantsLabel(selectedUsernames);
+}
+
+function _getSelectedPromoteDiscParticipants() {
+  const dropdown = document.getElementById('promoteDiscParticipantsDropdown');
+  if (!dropdown) return [];
+  return Array.from(dropdown.querySelectorAll('input[type="checkbox"]:checked')).map(cb => cb.value);
+}
+
+function _updatePromoteDiscParticipantsLabel(usernames) {
+  const label = document.getElementById('promoteDiscParticipantsLabel');
+  if (!label) return;
+  const selected = usernames !== undefined ? usernames : _getSelectedPromoteDiscParticipants();
+  if (!selected.length) {
+    label.textContent = '— None —';
+    label.classList.add('is-placeholder');
+    return;
+  }
+  label.textContent = selected.map(u => _fullNameForUsername(u)).join(', ');
+  label.classList.remove('is-placeholder');
+}
+
+function togglePromoteDiscParticipantsDropdown() {
+  document.getElementById('promoteDiscParticipantsDropdown')?.classList.toggle('open');
+  document.getElementById('promoteDiscParticipantsWrap')?.classList.toggle('is-open');
+}
+
+async function submitPromoteDiscussion() {
+  if (!_editingIssueId) return;
+  const title       = (document.getElementById('promoteDiscTitle')?.value || '').trim();
+  const errEl        = document.getElementById('promoteDiscError');
+  const submitBtn     = document.getElementById('promoteDiscSubmitBtn');
+  const participants = _getSelectedPromoteDiscParticipants();
+
+  if (errEl) errEl.style.display = 'none';
+  if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Promoting…'; }
+
+  try {
+    const res = await fetch(`/api/admin/issues/${encodeURIComponent(_editingIssueId)}/promote-discussion`, {
+      method:  'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ title: title || undefined, participants }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Promote failed');
+    closePromoteDiscModal();
+    closeIssueModal();
+    showToast('Issue promoted to discussion.');
+    loadIssues(_currentIssueStatus);
+  } catch (err) {
+    if (errEl) { errEl.textContent = err.message; errEl.style.display = ''; }
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Promote'; }
+  }
+}
+
 /* ── Promote to User Task Modal ── */
 let _putDeptId       = null;
 let _putDeptName     = '';
@@ -3979,6 +4079,553 @@ async function submitPromoteUserTask() {
     document.getElementById('issueModalError').style.display   = '';
     document.getElementById('issueModalErrorMsg').textContent  = err.message;
     document.getElementById('promoteUserTaskModal').classList.add('open');
+  }
+}
+
+/* ── Discussions ── */
+async function loadDiscussions() {
+  const wrap = document.getElementById('discussions-body');
+  if (!wrap) return;
+  wrap.innerHTML = '<div class="admin-loading"><div class="spinner"></div><span>Loading discussions…</span></div>';
+  try {
+    const res = await fetch('/api/discussions', { headers: authHeaders() });
+    if (!res.ok) throw new Error(await res.text());
+    _discussionsCache = await res.json();
+    await _ensureAllUsers();
+    _renderDiscussionsTable();
+  } catch (err) {
+    wrap.innerHTML = `<div class="admin-error">Failed to load discussions: ${escHtml(err.message)}</div>`;
+  }
+}
+
+async function _fetchDiscussion(id) {
+  try {
+    const res = await fetch('/api/discussions', { headers: authHeaders() });
+    if (!res.ok) return null;
+    _discussionsCache = await res.json();
+    return _discussionsCache.find(d => d.id === id) || null;
+  } catch { return null; }
+}
+
+function _renderDiscussionsTable() {
+  const wrap = document.getElementById('discussions-body');
+  if (!wrap) return;
+  const rows = _discussionsCache;
+  if (!rows.length) {
+    wrap.innerHTML = '<div class="admin-empty">No discussions yet.</div>';
+    return;
+  }
+  wrap.innerHTML = `
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Title</th>
+          <th>Status</th>
+          <th>Scheduled</th>
+          <th>Participants</th>
+          <th>Department</th>
+        </tr>
+      </thead>
+      <tbody>${rows.map(_discRowHtml).join('')}</tbody>
+    </table>`;
+}
+
+function _discRowHtml(d) {
+  const status = d.status || 'pending';
+  const label  = status.charAt(0).toUpperCase() + status.slice(1);
+  const count  = (d.participants || []).length;
+  return `<tr class="iss-row-clickable" onclick="openDiscModal('${escHtml(d.id)}')">
+    <td><code class="mono-val" style="font-size:11px;">${escHtml(d.discussion_code || '—')}</code></td>
+    <td>${escHtml(d.title || '')}</td>
+    <td><span class="disc-status-badge disc-status-${status}">${escHtml(label)}</span></td>
+    <td>${d.scheduled_at ? fmtDateTime(d.scheduled_at) : '<span class="text-muted">—</span>'}</td>
+    <td>${count || '<span class="text-muted">—</span>'}</td>
+    <td>${d.department_name ? escHtml(d.department_name) : '<span class="text-muted">—</span>'}</td>
+  </tr>`;
+}
+
+/* ── Discussion detail/new modal ── */
+async function openDiscModal(id) {
+  await _ensureAllUsers();
+  await _ensureDiscDeptsLoaded();
+  const d = id ? _discussionsCache.find(x => x.id === id) : null;
+  _editingDiscId = d?.id ?? null;
+
+  document.getElementById('discModalTitle').textContent = d ? 'Edit Discussion' : 'New Discussion';
+  document.getElementById('discModalMeta').textContent = d
+    ? `${d.discussion_code ? d.discussion_code + ' · ' : ''}Created by ${_fullNameForUsername(d.created_by)}`
+    : 'Fill in the details below';
+  document.getElementById('discTitle').value = d?.title ?? '';
+  document.getElementById('discDesc').value  = d?.description ?? '';
+  document.getElementById('discScheduledAt').value = d?.scheduled_at ? d.scheduled_at.slice(0, 16) : '';
+
+  _buildDiscParticipantsChecklist(d?.participants || []);
+
+  _discDeptId   = d?.department_id || null;
+  _discDeptName = d?.department_name || '';
+  _setText('discDeptLabel', _discDeptName || '— None —');
+
+  const statusRow    = document.getElementById('discStatusRow');
+  const schedGroup   = document.getElementById('discScheduleAtGroup');
+  const promoteRow   = document.getElementById('discPromoteRow');
+  const createRow    = document.getElementById('discCreateItemsRow');
+  const commentsPane = document.getElementById('discCommentsPane');
+  const deleteBtn    = document.getElementById('discDeleteBtn');
+  const devItemsBtn  = document.getElementById('discCreateDevItemsBtn');
+
+  if (d) {
+    statusRow.style.display    = '';
+    schedGroup.style.display   = 'none';
+    promoteRow.style.display   = '';
+    createRow.style.display    = '';
+    commentsPane.style.display = '';
+    deleteBtn.style.display    = '';
+    _renderDiscStatusActions(d);
+    _renderDiscPromoteButtons(d);
+    _loadDiscComments(d.id);
+  } else {
+    statusRow.style.display    = 'none';
+    schedGroup.style.display   = '';
+    promoteRow.style.display   = 'none';
+    createRow.style.display    = 'none';
+    commentsPane.style.display = 'none';
+    deleteBtn.style.display    = 'none';
+  }
+  if (devItemsBtn) devItemsBtn.style.display = loadSession()?.isDeveloper ? '' : 'none';
+  closeDiscSchedulePanel();
+
+  const errEl = document.getElementById('discFormError');
+  if (errEl) errEl.style.display = 'none';
+
+  document.getElementById('discDetailModal').classList.add('open');
+  document.body.style.overflow = 'hidden';
+  setTimeout(() => document.getElementById('discTitle')?.focus(), 60);
+}
+
+function closeDiscModal() {
+  document.getElementById('discDetailModal').classList.remove('open');
+  const anyOpen = document.querySelector('.modal-overlay.open:not(#discDetailModal)');
+  if (!anyOpen) document.body.style.overflow = '';
+  _editingDiscId = null;
+  closeDiscParticipantsDropdown();
+  _closeDiscDeptDropdown();
+}
+
+async function saveDiscussion() {
+  const title     = (document.getElementById('discTitle')?.value || '').trim();
+  const errEl     = document.getElementById('discFormError');
+  const loadingEl = document.getElementById('discFormLoading');
+  if (errEl) errEl.style.display = 'none';
+  if (!title) {
+    if (errEl) { errEl.style.display = ''; errEl.textContent = 'Title is required.'; }
+    return;
+  }
+  const body = {
+    title,
+    description:     document.getElementById('discDesc')?.value.trim() || '',
+    participants:     _getSelectedDiscParticipants(),
+    department_name:  _discDeptName || '',
+  };
+  if (!_editingDiscId) {
+    const scheduledAt = document.getElementById('discScheduledAt')?.value || '';
+    if (scheduledAt) body.scheduled_at = new Date(scheduledAt).toISOString();
+  }
+  if (loadingEl) loadingEl.style.display = '';
+  try {
+    const res = await fetch(
+      _editingDiscId ? `/api/discussions/${encodeURIComponent(_editingDiscId)}` : '/api/discussions',
+      {
+        method:  _editingDiscId ? 'PATCH' : 'POST',
+        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+        body:    JSON.stringify(body),
+      }
+    );
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Save failed');
+    const wasNew = !_editingDiscId;
+    closeDiscModal();
+    showToast(wasNew ? 'Discussion created.' : 'Discussion updated.');
+    loadDiscussions();
+  } catch (err) {
+    if (errEl) { errEl.style.display = ''; errEl.textContent = err.message; }
+  } finally {
+    if (loadingEl) loadingEl.style.display = 'none';
+  }
+}
+
+async function deleteCurrentDiscussion() {
+  if (!_editingDiscId) return;
+  const id = _editingDiscId;
+  const d  = _discussionsCache.find(x => x.id === id);
+  if (!await showConfirm({
+    title:       'Delete Discussion',
+    message:     `Delete "${d?.title || 'this discussion'}"?`,
+    detail:      'This cannot be undone.',
+    confirmText: 'Delete',
+    danger:      true,
+  })) return;
+  try {
+    const res = await fetch(`/api/discussions/${encodeURIComponent(id)}`, { method: 'DELETE', headers: authHeaders() });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed');
+    closeDiscModal();
+    _discussionsCache = _discussionsCache.filter(x => x.id !== id);
+    _renderDiscussionsTable();
+    showToast('Discussion deleted.');
+  } catch (err) {
+    showToast(`Error: ${err.message}`);
+  }
+}
+
+/* -- Participants checklist (mirrors epic participants picker) -- */
+function _buildDiscParticipantsChecklist(selectedUsernames = []) {
+  const dropdown = document.getElementById('discParticipantsDropdown');
+  if (!dropdown) return;
+  const users = _usersCache || [];
+  dropdown.innerHTML = users.length
+    ? users.map(u => {
+        const checked = selectedUsernames.includes(u.username);
+        return `<label class="sys-multi-item${checked ? ' checked' : ''}">
+          <input type="checkbox" value="${escHtml(u.username)}" ${checked ? 'checked' : ''}
+                 onchange="this.closest('.sys-multi-item').classList.toggle('checked',this.checked);_updateDiscParticipantsLabel()">
+          <span>${escHtml(_fullNameForUsername(u.username))}</span>
+        </label>`;
+      }).join('')
+    : '<div class="sys-multi-empty">No users available.</div>';
+  _updateDiscParticipantsLabel(selectedUsernames);
+}
+
+function _getSelectedDiscParticipants() {
+  const dropdown = document.getElementById('discParticipantsDropdown');
+  if (!dropdown) return [];
+  return Array.from(dropdown.querySelectorAll('input[type="checkbox"]:checked')).map(cb => cb.value);
+}
+
+function _updateDiscParticipantsLabel(usernames) {
+  const label = document.getElementById('discParticipantsLabel');
+  if (!label) return;
+  const selected = usernames !== undefined ? usernames : _getSelectedDiscParticipants();
+  if (!selected.length) {
+    label.textContent = '— None —';
+    label.classList.add('is-placeholder');
+    return;
+  }
+  label.textContent = selected.map(u => _fullNameForUsername(u)).join(', ');
+  label.classList.remove('is-placeholder');
+}
+
+function toggleDiscParticipantsDropdown() {
+  const dropdown = document.getElementById('discParticipantsDropdown');
+  const wrap     = document.getElementById('discParticipantsWrap');
+  if (!dropdown) return;
+  const opening = !dropdown.classList.contains('open');
+  dropdown.classList.toggle('open', opening);
+  wrap?.classList.toggle('is-open', opening);
+}
+
+function closeDiscParticipantsDropdown() {
+  document.getElementById('discParticipantsDropdown')?.classList.remove('open');
+  document.getElementById('discParticipantsWrap')?.classList.remove('is-open');
+}
+
+/* -- Department dropdown (mirrors #promoteUserTaskModal's department picker) -- */
+async function _ensureDiscDeptsLoaded() {
+  if (_discDeptsCache) return;
+  try {
+    const res = await fetch('/api/admin/config/departments', { headers: authHeaders() });
+    _discDeptsCache = res.ok ? await res.json() : [];
+  } catch { _discDeptsCache = []; }
+}
+
+function discDeptToggle() {
+  document.getElementById('discDeptDropdown')?.classList.contains('open')
+    ? _closeDiscDeptDropdown() : _openDiscDeptDropdown();
+}
+async function _openDiscDeptDropdown() {
+  await _ensureDiscDeptsLoaded();
+  document.getElementById('discDeptWrap')?.classList.add('open');
+  document.getElementById('discDeptDropdown')?.classList.add('open');
+  const search = document.getElementById('discDeptSearch');
+  if (search) search.value = '';
+  _buildDiscDeptList('');
+  setTimeout(() => document.getElementById('discDeptSearch')?.focus(), 30);
+}
+function _closeDiscDeptDropdown() {
+  document.getElementById('discDeptWrap')?.classList.remove('open');
+  document.getElementById('discDeptDropdown')?.classList.remove('open');
+}
+function discDeptFilter(val) { _buildDiscDeptList(val); }
+function discDeptKeydown(e)  { if (e.key === 'Escape') _closeDiscDeptDropdown(); }
+
+function _buildDiscDeptList(q) {
+  const list = document.getElementById('discDeptList');
+  if (!list) return;
+  const depts = (_discDeptsCache || []).filter(d => !q || (d.department_name || '').toLowerCase().includes(q.toLowerCase()));
+  const rows = [`<div class="put-sd-opt${!_discDeptId ? ' selected' : ''}" onclick="discDeptSelect(null,'')">
+    <span class="put-sd-opt-name" style="color:var(--text-muted);">— None —</span>
+  </div>`];
+  depts.forEach(d => {
+    const sel = _discDeptId == d.department_id ? ' selected' : '';
+    rows.push(`<div class="put-sd-opt${sel}" onclick="discDeptSelect(${d.department_id},${escHtml(JSON.stringify(d.department_name))})">
+      <div class="put-sd-opt-name">${escHtml(d.department_name)}</div>
+    </div>`);
+  });
+  list.innerHTML = rows.length > 1 ? rows.join('') : rows[0] + `<div class="put-sd-empty">No departments found</div>`;
+}
+
+function discDeptSelect(id, name) {
+  _discDeptId   = id || null;
+  _discDeptName = name || '';
+  _setText('discDeptLabel', name || '— None —');
+  _closeDiscDeptDropdown();
+}
+
+/* -- Status badge + schedule/postpone/cancel/finish actions -- */
+let _discScheduleMode = 'schedule';
+
+function _renderDiscStatusActions(d) {
+  const badge     = document.getElementById('discStatusBadge');
+  const schedLbl  = document.getElementById('discScheduledLabel');
+  const actions   = document.getElementById('discStatusActions');
+  if (!badge || !actions) return;
+  const status = d.status || 'pending';
+  badge.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+  badge.className   = `disc-status-badge disc-status-${status}`;
+  if (schedLbl) schedLbl.textContent = d.scheduled_at ? `Scheduled for ${fmtDateTime(d.scheduled_at)}` : '';
+
+  let html = '';
+  if (status === 'pending') {
+    html += `<button type="button" class="disc-action-btn disc-action-btn--primary" onclick="toggleDiscSchedulePanel('schedule')">Schedule</button>`;
+    html += `<button type="button" class="disc-action-btn disc-action-btn--danger" onclick="discCancel()">Cancel</button>`;
+  } else if (status === 'scheduled') {
+    html += `<button type="button" class="disc-action-btn disc-action-btn--primary" onclick="toggleDiscSchedulePanel('postpone')">Postpone</button>`;
+    html += `<button type="button" class="disc-action-btn" onclick="discFinish()">Finish</button>`;
+    html += `<button type="button" class="disc-action-btn disc-action-btn--danger" onclick="discCancel()">Cancel</button>`;
+  }
+  actions.innerHTML = html;
+}
+
+function toggleDiscSchedulePanel(mode) {
+  _discScheduleMode = mode || _discScheduleMode;
+  const panel = document.getElementById('discSchedulePanel');
+  if (!panel) return;
+  const willOpen = panel.style.display === 'none';
+  panel.style.display = willOpen ? '' : 'none';
+  if (willOpen) {
+    const input = document.getElementById('discSchedulePanelInput');
+    const d = _discussionsCache.find(x => x.id === _editingDiscId);
+    if (input) input.value = d?.scheduled_at ? d.scheduled_at.slice(0, 16) : '';
+  }
+}
+function closeDiscSchedulePanel() {
+  const panel = document.getElementById('discSchedulePanel');
+  if (panel) panel.style.display = 'none';
+}
+
+async function confirmDiscSchedule() {
+  if (!_editingDiscId) return;
+  const input = document.getElementById('discSchedulePanelInput');
+  const raw = input?.value || '';
+  if (!raw) return;
+  const scheduled_at = new Date(raw).toISOString();
+  const endpoint = _discScheduleMode === 'postpone' ? 'postpone' : 'schedule';
+  try {
+    const res = await fetch(`/api/discussions/${encodeURIComponent(_editingDiscId)}/${endpoint}`, {
+      method:  'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ scheduled_at }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed');
+    closeDiscSchedulePanel();
+    _applyDiscUpdate(data);
+    showToast(_discScheduleMode === 'postpone' ? 'Discussion postponed.' : 'Discussion scheduled.');
+  } catch (err) {
+    showToast(`Error: ${err.message}`);
+  }
+}
+
+async function discCancel() {
+  if (!_editingDiscId) return;
+  try {
+    const res = await fetch(`/api/discussions/${encodeURIComponent(_editingDiscId)}/cancel`, { method: 'POST', headers: authHeaders() });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed');
+    _applyDiscUpdate(data);
+    showToast('Discussion cancelled.');
+  } catch (err) { showToast(`Error: ${err.message}`); }
+}
+
+async function discFinish() {
+  if (!_editingDiscId) return;
+  try {
+    const res = await fetch(`/api/discussions/${encodeURIComponent(_editingDiscId)}/finish`, { method: 'POST', headers: authHeaders() });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed');
+    _applyDiscUpdate(data);
+    showToast('Discussion marked as finished.');
+  } catch (err) { showToast(`Error: ${err.message}`); }
+}
+
+function _applyDiscUpdate(updated) {
+  if (!updated || !updated.id) return;
+  const idx = _discussionsCache.findIndex(d => d.id === updated.id);
+  if (idx >= 0) _discussionsCache[idx] = updated; else _discussionsCache.unshift(updated);
+  if (_editingDiscId === updated.id) {
+    _renderDiscStatusActions(updated);
+    _renderDiscPromoteButtons(updated);
+    const schedGroup = document.getElementById('discScheduleAtGroup');
+    if (schedGroup) schedGroup.style.display = 'none';
+    _loadDiscComments(updated.id);
+  }
+  _renderDiscussionsTable();
+}
+
+/* -- Promote to Epic / Dev Item / Task -- */
+function _renderDiscPromoteButtons(d) {
+  [
+    ['discPromoteEpicBtn', 'promoted_epic_id',     'Promote to Epic'],
+    ['discPromoteDevBtn',  'promoted_dev_item_id',  'Promote to Dev Item'],
+    ['discPromoteTaskBtn', 'promoted_task_id',      'Promote to Task'],
+  ].forEach(([id, field, label]) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    const promoted = !!d[field];
+    btn.disabled = promoted;
+    btn.textContent = promoted ? 'Already promoted' : label;
+  });
+}
+
+async function _discPromote(endpoint, toastMsg) {
+  if (!_editingDiscId) return;
+  try {
+    const res = await fetch(`/api/discussions/${encodeURIComponent(_editingDiscId)}/${endpoint}`, {
+      method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed');
+    showToast(toastMsg);
+    const fresh = await _fetchDiscussion(_editingDiscId);
+    if (fresh) _applyDiscUpdate(fresh);
+  } catch (err) {
+    showToast(`Error: ${err.message}`);
+  }
+}
+async function discPromoteEpic()    { await _discPromote('promote-epic', 'Promoted to epic.'); }
+async function discPromoteDevItem() { await _discPromote('promote-dev-item', 'Promoted to dev item.'); }
+async function discPromoteTask()    { await _discPromote('promote-task', 'Promoted to task.'); }
+
+/* -- Create dev item / task per participant -- */
+function openDiscCreateItemsModal(mode) {
+  if (!_editingDiscId) return;
+  _discCreateItemsMode = mode;
+  const d = _discussionsCache.find(x => x.id === _editingDiscId);
+  const participants = d?.participants || [];
+  document.getElementById('discCreateItemsTitle').textContent =
+    mode === 'dev' ? 'Create Dev Item per Participant' : 'Create Task per Participant';
+  const list = document.getElementById('discCreateItemsList');
+  list.innerHTML = participants.length
+    ? participants.map(u => `<label class="sys-multi-item checked">
+        <input type="checkbox" value="${escHtml(u)}" checked onchange="this.closest('.sys-multi-item').classList.toggle('checked',this.checked)">
+        <span>${escHtml(_fullNameForUsername(u))}</span>
+      </label>`).join('')
+    : '<div class="sys-multi-empty">This discussion has no participants.</div>';
+  document.getElementById('discCreateItemsModal').classList.add('open');
+}
+function closeDiscCreateItemsModal() {
+  document.getElementById('discCreateItemsModal').classList.remove('open');
+}
+async function submitDiscCreateItems() {
+  if (!_editingDiscId || !_discCreateItemsMode) return;
+  const usernames = Array.from(document.querySelectorAll('#discCreateItemsList input[type="checkbox"]:checked')).map(cb => cb.value);
+  if (!usernames.length) { showToast('Select at least one participant.'); return; }
+  const endpoint = _discCreateItemsMode === 'dev' ? 'create-dev-items' : 'create-tasks';
+  try {
+    const res = await fetch(`/api/discussions/${encodeURIComponent(_editingDiscId)}/${endpoint}`, {
+      method:  'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ usernames }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed');
+    closeDiscCreateItemsModal();
+    showToast(`Created ${(data.created || []).length} item(s).`);
+    const fresh = await _fetchDiscussion(_editingDiscId);
+    if (fresh) _applyDiscUpdate(fresh);
+  } catch (err) {
+    showToast(`Error: ${err.message}`);
+  }
+}
+
+/* -- Comments (mirrors _renderEpicComments, simplified to a single kind) -- */
+async function _loadDiscComments(id) {
+  const list = document.getElementById('discCommentsList');
+  if (!list) return;
+  list.innerHTML = '<div class="admin-loading"><div class="spinner"></div><span>Loading…</span></div>';
+  try {
+    const res = await fetch(`/api/discussions/${encodeURIComponent(id)}/comments`, { headers: authHeaders() });
+    if (!res.ok) throw new Error('Failed');
+    _discComments = await res.json();
+    _renderDiscComments();
+  } catch {
+    list.innerHTML = '<div class="epic-comments-empty">Failed to load comments.</div>';
+  }
+}
+
+function _renderDiscComments() {
+  const list    = document.getElementById('discCommentsList');
+  const countEl = document.getElementById('discCommentCount');
+  if (!list) return;
+  if (countEl) countEl.textContent = _discComments.length || '';
+  if (!_discComments.length) {
+    list.innerHTML = '<div class="epic-comments-empty">No comments yet. Start the discussion below.</div>';
+    return;
+  }
+  list.innerHTML = _discComments.map(c => {
+    const name = _fullNameForUsername(c.username);
+    const init = (name.charAt(0) || '?').toUpperCase();
+    const u    = (_usersCache || []).find(x => x.username === c.username);
+    const avatar = u?.avatar_url
+      ? `<img src="${escHtml(u.avatar_url)}" alt="${escHtml(init)}">`
+      : escHtml(init);
+    return `<div class="epic-comment-entry">
+      <div class="epic-comment-avatar">${avatar}</div>
+      <div class="epic-comment-body">
+        <div class="epic-comment-meta">
+          <span class="epic-comment-author">${escHtml(name)}</span>
+          <span class="epic-comment-time">${fmtDateTime(c.created_at)}</span>
+        </div>
+        <div class="epic-comment-text">${renderCommentPreview(c.comment)}</div>
+      </div>
+    </div>`;
+  }).join('');
+  list.scrollTop = list.scrollHeight;
+}
+
+async function postDiscComment() {
+  if (!_editingDiscId) return;
+  const input   = document.getElementById('discCommentInput');
+  const errEl   = document.getElementById('discCommentError');
+  const errMsg  = document.getElementById('discCommentErrorMsg');
+  const comment = (input?.value || '').trim();
+  if (errEl) errEl.style.display = 'none';
+  if (!comment) {
+    if (errEl) { errEl.style.display = ''; errMsg.textContent = 'Comment cannot be empty.'; }
+    return;
+  }
+  try {
+    const res = await fetch(`/api/discussions/${encodeURIComponent(_editingDiscId)}/comments`, {
+      method:  'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ comment }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed');
+    if (input) input.value = '';
+    await _loadDiscComments(_editingDiscId);
+  } catch (err) {
+    if (errEl) { errEl.style.display = ''; errMsg.textContent = err.message; }
   }
 }
 

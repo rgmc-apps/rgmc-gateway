@@ -42,6 +42,27 @@ def system_icon_url(system_id: str | None, primary_url: str | None) -> str | Non
     return favicon_url(primary_url)
 
 
+# Proof-of-concept hover preview: a handful of hand-captured screenshots of a
+# system's main pages (login, dashboard, etc.), shown on hover in the helpdesk
+# system picker. Bundled locally for the same reason icons are — most of these
+# systems require login or are internal-only, so a live iframe preview isn't
+# reliable.
+LOCAL_SYSTEM_PREVIEWS = {
+    "rgmc-gateway": [
+        "system-previews/rgmc-gateway/dashboard.jpg",
+        "system-previews/rgmc-gateway/admin.jpg",
+        "system-previews/rgmc-gateway/developer-board.jpg",
+        "system-previews/rgmc-gateway/workspace.jpg",
+        "system-previews/rgmc-gateway/issues.jpg",
+    ],
+}
+
+
+def system_preview_urls(system_id: str | None) -> list[str]:
+    paths = LOCAL_SYSTEM_PREVIEWS.get(system_id or "", [])
+    return [f"/static/{p}" for p in paths]
+
+
 def site_icon_url(site: dict) -> str | None:
     return system_icon_url(site.get("id"), site.get("primary_url"))
 

@@ -692,6 +692,8 @@ document.addEventListener('DOMContentLoaded', () => {
       setViewMode('epics');
       openEpicPage(epicParam, { pushState: false });
     }
+    const itemParam = new URLSearchParams(window.location.search).get('item');
+    if (itemParam) openDetailModal(itemParam);
   });
 
   window.addEventListener('popstate', e => {
@@ -1874,6 +1876,9 @@ function openDetailModal(idOrNull) {
   const logPane     = document.getElementById('detailLogPane');
   const actionsWrap = document.getElementById('detailActionsWrap');
   const shareBtn    = document.getElementById('detailShareBtn');
+
+  const promoteDiscBtn = document.getElementById('devPromoteDiscBtn');
+  if (promoteDiscBtn) promoteDiscBtn.style.display = (item && !item.discussion_id) ? '' : 'none';
 
   if (item) {
     body.classList.remove('detail-new');
@@ -3398,6 +3403,101 @@ function toggleEpicParticipantsDropdown() {
 function closeEpicParticipantsDropdown() {
   document.getElementById('epicParticipantsDropdown')?.classList.remove('open');
   document.getElementById('epicParticipantsWrap')?.classList.remove('is-open');
+}
+
+/* ── Promote Dev Item to Discussion ── */
+async function openDevPromoteDiscModal() {
+  if (!_editingId) return;
+  const item = _items.find(i => i.id === _editingId);
+  await _ensureAllUsers();
+  const titleEl = document.getElementById('devPromoteDiscTitle');
+  if (titleEl) titleEl.value = item?.title || '';
+  const errEl = document.getElementById('devPromoteDiscError');
+  if (errEl) errEl.style.display = 'none';
+  const submitBtn = document.getElementById('devPromoteDiscSubmitBtn');
+  if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Promote'; }
+  _buildDevPromoteDiscParticipantsChecklist(item?.assigned_to ? [item.assigned_to] : []);
+  document.getElementById('devPromoteDiscModal').classList.add('open');
+  setTimeout(() => titleEl?.focus(), 80);
+}
+
+function closeDevPromoteDiscModal() {
+  document.getElementById('devPromoteDiscModal').classList.remove('open');
+}
+
+function _buildDevPromoteDiscParticipantsChecklist(selectedUsernames = []) {
+  const dropdown = document.getElementById('devPromoteDiscParticipantsDropdown');
+  if (!dropdown) return;
+  const users = _allUsersCache || [];
+  dropdown.innerHTML = users.length
+    ? users.map(u => {
+        const checked = selectedUsernames.includes(u.username);
+        return `<label class="sys-multi-item${checked ? ' checked' : ''}">
+          <input type="checkbox" value="${escHtml(u.username)}" ${checked ? 'checked' : ''}
+                 onchange="this.closest('.sys-multi-item').classList.toggle('checked',this.checked);_updateDevPromoteDiscParticipantsLabel()">
+          <span>${escHtml(_personDisplayName(u))}</span>
+        </label>`;
+      }).join('')
+    : '<div class="sys-multi-empty">No users available.</div>';
+  _updateDevPromoteDiscParticipantsLabel(selectedUsernames);
+}
+
+function _getSelectedDevPromoteDiscParticipants() {
+  const dropdown = document.getElementById('devPromoteDiscParticipantsDropdown');
+  if (!dropdown) return [];
+  return Array.from(dropdown.querySelectorAll('input[type="checkbox"]:checked')).map(cb => cb.value);
+}
+
+function _updateDevPromoteDiscParticipantsLabel(usernames) {
+  const label = document.getElementById('devPromoteDiscParticipantsLabel');
+  if (!label) return;
+  const selected = usernames !== undefined ? usernames : _getSelectedDevPromoteDiscParticipants();
+  const users = _allUsersCache || [];
+  if (!selected.length) {
+    label.textContent = '— None —';
+    label.classList.add('is-placeholder');
+    return;
+  }
+  label.textContent = selected.map(username => {
+    const u = users.find(u => u.username === username);
+    return u ? _personDisplayName(u) : username;
+  }).join(', ');
+  label.classList.remove('is-placeholder');
+}
+
+function toggleDevPromoteDiscParticipantsDropdown() {
+  document.getElementById('devPromoteDiscParticipantsDropdown')?.classList.toggle('open');
+  document.getElementById('devPromoteDiscParticipantsWrap')?.classList.toggle('is-open');
+}
+
+async function submitDevPromoteDiscussion() {
+  if (!_editingId) return;
+  const title        = (document.getElementById('devPromoteDiscTitle')?.value || '').trim();
+  const errEl        = document.getElementById('devPromoteDiscError');
+  const submitBtn    = document.getElementById('devPromoteDiscSubmitBtn');
+  const participants = _getSelectedDevPromoteDiscParticipants();
+
+  if (errEl) errEl.style.display = 'none';
+  if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Promoting…'; }
+
+  try {
+    const res = await fetch(`/api/dev/items/${encodeURIComponent(_editingId)}/promote-discussion`, {
+      method:  'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ title: title || undefined, participants }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Promote failed');
+    closeDevPromoteDiscModal();
+    showToast('Item promoted to discussion.');
+    const item = _items.find(i => i.id === _editingId);
+    if (item) item.discussion_id = data.discussion_id;
+    const btn = document.getElementById('devPromoteDiscBtn');
+    if (btn) btn.style.display = 'none';
+  } catch (err) {
+    if (errEl) { errEl.style.display = ''; errEl.textContent = err.message; }
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Promote'; }
+  }
 }
 
 /* ── Reporter / Assignee searchable combobox (epic modal) ──

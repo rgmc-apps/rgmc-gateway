@@ -221,7 +221,11 @@ document.addEventListener('DOMContentLoaded', () => {
   loadTaskStatuses().then(() => {
     initColArcs();
     return loadTaskMembers();
-  }).then(() => loadTasks()).then(() => hidePageLoader());
+  }).then(() => loadTasks()).then(() => {
+    hidePageLoader();
+    const taskParam = new URLSearchParams(window.location.search).get('task');
+    if (taskParam) openTaskDetailModal(taskParam);
+  });
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { closeTaskDoneRemarksModal(); closeTaskDetailModal(); closeProfileMenu(); }

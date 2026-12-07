@@ -283,10 +283,44 @@ function hdSetImpactUrgency(businessImpact, urgency) {
   hdComputePriority();
 }
 
+const HD_FEATURE_PROPOSAL_TYPE = 'Feature Proposal';
+const HD_TITLE_DEFAULT_LABEL       = 'Short Description of the Issue';
+const HD_TITLE_FEATURE_LABEL       = 'Short Description of the Feature';
+const HD_TITLE_DEFAULT_PLACEHOLDER = 'e.g. Cannot log in to the system';
+const HD_TITLE_FEATURE_PLACEHOLDER = 'e.g. Add bulk export to the Issues list';
+const HD_DESC_DEFAULT_LABEL        = 'Specific Issues / Concerns';
+const HD_DESC_FEATURE_LABEL        = 'Specific Issues / Concerns that can be solved on this Feature';
+const HD_DESC_DEFAULT_PLACEHOLDER  = 'Describe the issue in detail — when it started, what you were doing, any error messages…';
+const HD_DESC_FEATURE_PLACEHOLDER  =
+`Suggested format — fill in what applies:
+
+Goal: What problem does this feature solve, or what value does it add?
+Current Behavior: What happens today (if anything like this already exists)?
+Proposed Behavior: What should happen instead?
+Screen(s) Affected: Which specific screen/page/module is this for? (e.g. "Admin Panel > Issues tab", "Dev Board > Epic modal") — please be specific here.
+Additional Notes: Mockups, examples, or anything else we should know.`;
+
+function _hdApplyFeatureProposalMode(isFeature) {
+  const titleLabel = document.getElementById('hdTitleLabelText');
+  const titleHint  = document.getElementById('hdTitleHint');
+  const titleReq   = document.getElementById('hdTitleRequiredMark');
+  const titleInput = document.getElementById('hdTitle');
+  const descLabel  = document.getElementById('hdDescLabelText');
+  const descInput  = document.getElementById('hdDescription');
+
+  if (titleLabel) titleLabel.textContent = isFeature ? HD_TITLE_FEATURE_LABEL : HD_TITLE_DEFAULT_LABEL;
+  if (titleHint)  titleHint.style.display = isFeature ? 'none' : '';
+  if (titleReq)   titleReq.style.display  = isFeature ? '' : 'none';
+  if (titleInput) titleInput.placeholder  = isFeature ? HD_TITLE_FEATURE_PLACEHOLDER : HD_TITLE_DEFAULT_PLACEHOLDER;
+  if (descLabel)  descLabel.textContent   = isFeature ? HD_DESC_FEATURE_LABEL : HD_DESC_DEFAULT_LABEL;
+  if (descInput)  descInput.placeholder   = isFeature ? HD_DESC_FEATURE_PLACEHOLDER : HD_DESC_DEFAULT_PLACEHOLDER;
+}
+
 function hdOnRequestTypeChange() {
   const typeSel  = document.getElementById('hdRequestType');
   const defaults = _hdTypeDefaults[typeSel.value];
   hdSetImpactUrgency(defaults?.business_impact, defaults?.urgency);
+  _hdApplyFeatureProposalMode(typeSel.value === HD_FEATURE_PROPOSAL_TYPE);
 }
 
 let _hdSubItems = [];
@@ -311,6 +345,7 @@ async function hdOnCategoryChange() {
   typeSel.disabled  = true;
   _hdTypeDefaults = {};
   hdSetImpactUrgency('', '');
+  _hdApplyFeatureProposalMode(false);
 
   if (!category) {
     _hdResetSubDropdown('— Select category first —');
@@ -330,7 +365,8 @@ async function hdOnCategoryChange() {
 
   _hdSubItems = subItems;
   document.getElementById('hdSubcategoryDropdown').innerHTML = subItems.map(item => `
-    <div class="sys-multi-item" onclick="_hdSelectSubItem('${_esc(item.value)}')">
+    <div class="sys-multi-item" onclick="_hdSelectSubItem('${_esc(item.value)}')"
+         onmouseenter="_hdShowPreview(this,'${_esc(item.value)}')" onmouseleave="_hdHidePreview()">
       ${item.icon ? `<img src="${_esc(item.icon)}" alt="" class="site-card-icon">` : ''}
       <span>${_esc(item.label)}</span>
     </div>`).join('');
@@ -362,6 +398,24 @@ function toggleHdSubDropdown() {
 function closeHdSubDropdown() {
   document.getElementById('hdSubcategoryDropdown')?.classList.remove('open');
   document.getElementById('hdSubcategoryWrap')?.classList.remove('is-open');
+  _hdHidePreview();
+}
+
+function _hdShowPreview(el, value) {
+  const item = _hdSubItems.find(i => i.value === value);
+  const pop  = document.getElementById('hdSysPreviewPopover');
+  if (!pop) return;
+  if (!item || !item.previews || !item.previews.length) { pop.style.display = 'none'; return; }
+  pop.innerHTML = item.previews.map(src => `<img src="${_esc(src)}" alt="">`).join('');
+  const rect = el.getBoundingClientRect();
+  pop.style.display = 'block';
+  pop.style.top  = `${rect.top}px`;
+  pop.style.left = `${Math.max(8, rect.left - 228)}px`;
+}
+
+function _hdHidePreview() {
+  const pop = document.getElementById('hdSysPreviewPopover');
+  if (pop) pop.style.display = 'none';
 }
 
 function _hdSelectSubItem(value) {
@@ -451,6 +505,15 @@ async function hdSubmit(e) {
     return;
   }
 
+  if (document.getElementById('hdRequestType').value === HD_FEATURE_PROPOSAL_TYPE
+      && !document.getElementById('hdTitle').value.trim()) {
+    const el = document.getElementById('hdTitle');
+    el.classList.add('input-shake');
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => el.classList.remove('input-shake'), 400);
+    return;
+  }
+
   const anydeskId = document.getElementById('hdAnydeskId').value.trim();
   if (anydeskId && !/^\d{9}$/.test(anydeskId)) {
     document.getElementById('hdError').style.display    = 'flex';
@@ -510,6 +573,7 @@ async function hdSubmit(e) {
       _hdResetSubDropdown('— Select category first —');
       document.getElementById('hdRequestType').innerHTML = '<option value="">— Select category first —</option>';
       document.getElementById('hdRequestType').disabled  = true;
+      _hdApplyFeatureProposalMode(false);
       hdComputePriority();
       _hdClearFiles();
     } else {

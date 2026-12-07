@@ -134,6 +134,32 @@ def user_filed_issues():
         return jsonify({"error": "Failed to fetch filed issues"}), 500
 
 
+@user_page_bp.get("/api/user/discussions")
+def user_discussions():
+    """Discussions the logged-in user is a named participant of, or whose
+    target department matches the user's own department."""
+    username, err = _require_user()
+    if err:
+        return jsonify(err[0]), err[1]
+    info      = _user_info(username)
+    dept_name = info.get("department", "")
+
+    or_parts = [f"participants.cs.{{{username}}}"]
+    if dept_name:
+        or_parts.append(f"department_name.eq.{dept_name}")
+
+    try:
+        rows = supabase_req("GET", "/discussions", params={
+            "or":     f"({','.join(or_parts)})",
+            "select": "*",
+            "order":  "created_at.desc",
+        })
+        return jsonify(rows or [])
+    except Exception as exc:
+        current_app.logger.error("user_discussions: %s", exc)
+        return jsonify({"error": "Failed to fetch discussions"}), 500
+
+
 @user_page_bp.get("/api/user/team")
 def user_team_members():
     username, err = _require_user()
@@ -246,6 +272,8 @@ def user_list_tasks():
     params = {"select": "*", "order": "created_at.desc"}
     if scope == "mine":
         params["created_by"] = f"eq.{username}"
+    elif scope == "involved":
+        params["or"] = f"(created_by.eq.{username},assigned_to.eq.{username})"
     elif dept_id:
         params["department_id"] = f"eq.{dept_id}"
     else:

@@ -108,3 +108,41 @@ def _require_issue_access(issue_id):
         return username, issue, None
 
     return None, None, ({"error": "You can only manage issues routed to your department"}, 403)
+
+
+def _require_discussion_access(discussion_id):
+    """Returns (username, discussion_row, None) if the caller may view/comment
+    on this discussion — admins/management always can, everyone else only if
+    they're a named participant or belong to the discussion's target department."""
+    username = request.headers.get("X-Gateway-Username", "").strip().lower()
+    if not username:
+        return None, None, ({"error": "Authentication required"}, 401)
+    try:
+        user_rows = supabase_req("GET", "/users", params={
+            "username": f"eq.{username}",
+            "select":   "username,department,is_admin,is_management",
+        })
+    except Exception as exc:
+        current_app.logger.error("_require_discussion_access: user lookup failed for '%s': %s", username, exc)
+        return None, None, ({"error": "Authentication failed"}, 500)
+    if not user_rows:
+        return None, None, ({"error": "User not found"}, 404)
+    user = user_rows[0]
+
+    try:
+        disc_rows = supabase_req("GET", "/discussions", params={"id": f"eq.{discussion_id}", "select": "*"})
+    except Exception as exc:
+        current_app.logger.error("_require_discussion_access: discussion lookup failed for '%s': %s", discussion_id, exc)
+        return None, None, ({"error": "Failed to fetch discussion"}, 500)
+    if not disc_rows:
+        return None, None, ({"error": "Discussion not found"}, 404)
+    discussion = disc_rows[0]
+
+    if user.get("is_admin") or user.get("is_management"):
+        return username, discussion, None
+    if username in (discussion.get("participants") or []):
+        return username, discussion, None
+    if user.get("department") and user["department"] == discussion.get("department_name"):
+        return username, discussion, None
+
+    return None, None, ({"error": "You don't have access to this discussion"}, 403)

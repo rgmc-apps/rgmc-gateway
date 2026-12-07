@@ -590,17 +590,17 @@ function applySession(session) {
   // 10. Restore collapsed section states
   _applySectionStates();
 
-  // 11. Load My Active Work panel
-  loadMyWork(session);
+  // 11. Load My Dashboard tab (also covers Issues I Filed)
+  loadDashboard(session);
 
   // 12. Load Developer Status sidebar widget (developers/admins only)
   loadDevStatus(session);
 
-  // 13. Load Issues I Filed tab
-  loadFiledIssues(session);
+  // 13. Load Discussions tab
+  loadDiscussions(session);
 }
 
-/* ── My Active Work panel ─────────────────────────────────────────────────── */
+/* ── My Dashboard tab ─────────────────────────────────────────────────────── */
 
 const _MW_DEV_STATUS_COLOR = {
   pending: '#6b7280',
@@ -620,184 +620,6 @@ const _MW_ISSUE_STATUS_LABEL = {
   new: 'New', open: 'Open', in_progress: 'In Progress',
   resolved: 'Resolved', closed: 'Closed', cancelled: 'Cancelled',
 };
-const _MW_ISSUE_ACTIVE_STATUSES = new Set(['resolved', 'closed', 'cancelled']);
-
-function _mwIssueItemHtml(iss) {
-  const status = iss.status || 'open';
-  const color  = _MW_ISSUE_STATUS_COLOR[status] || '#6b7280';
-  const label  = _MW_ISSUE_STATUS_LABEL[status] || status;
-  const ticket = iss.ticket_number ? `<span class="mw-code">${escapeHtml(iss.ticket_number)}</span>` : '';
-  const title  = escapeHtml((iss.title || _clStripHtml(iss.description) || 'Untitled issue').slice(0, 72));
-  return `<div class="mw-item">
-    <span class="mw-status-dot" style="background:${color}" title="${escapeHtml(label)}"></span>
-    <span class="mw-item-body">
-      ${ticket}
-      <span class="mw-item-title">${title}</span>
-    </span>
-  </div>`;
-}
-
-async function loadMyWork(session) {
-  const section = document.getElementById('myWorkSection');
-  const cols    = document.getElementById('myWorkColumns');
-  if (!section || !cols || !session?.username) return;
-
-  // Always reveal the panel; show skeleton while fetching
-  section.style.display = '';
-  cols.innerHTML = `
-    <div class="mw-skeleton-col"><div class="mw-skel-bar mw-skel-bar--h"></div><div class="mw-skel-bar"></div><div class="mw-skel-bar mw-skel-bar--s"></div><div class="mw-skel-bar"></div><div class="mw-skel-bar mw-skel-bar--s"></div></div>
-    <div class="mw-skeleton-col"><div class="mw-skel-bar mw-skel-bar--h"></div><div class="mw-skel-bar mw-skel-bar--s"></div><div class="mw-skel-bar"></div><div class="mw-skel-bar mw-skel-bar--s"></div><div class="mw-skel-bar"></div></div>`;
-
-  const headers = { 'X-Gateway-Username': session.username };
-  const showDev = session.isDeveloper || session.isAdmin;
-
-  const [tasksRes, devRes, myIssuesRes, filedIssuesRes] = await Promise.allSettled([
-    fetch('/api/user/tasks?scope=mine', { headers }),
-    showDev ? fetch('/api/dev/items', { headers }) : Promise.resolve(null),
-    fetch('/api/user/issues/mine', { headers }),
-    fetch('/api/user/issues/filed', { headers }),
-  ]);
-
-  const tasks = tasksRes.status === 'fulfilled' && tasksRes.value?.ok
-    ? await tasksRes.value.json().catch(() => [])
-    : [];
-  const devItems = (devRes.status === 'fulfilled' && devRes.value?.ok)
-    ? await devRes.value.json().catch(() => [])
-    : [];
-  const myIssuesRaw = myIssuesRes.status === 'fulfilled' && myIssuesRes.value?.ok
-    ? await myIssuesRes.value.json().catch(() => [])
-    : [];
-  const filedIssuesRaw = filedIssuesRes.status === 'fulfilled' && filedIssuesRes.value?.ok
-    ? await filedIssuesRes.value.json().catch(() => [])
-    : [];
-
-  const activeTasks   = Array.isArray(tasks) ? tasks.filter(t => t.status !== 'done' && t.status !== 'closed').slice(0, 5) : [];
-  const assignedItems = Array.isArray(devItems)
-    ? devItems.filter(d => d.assigned_to === session.username && d.status !== 'done').slice(0, 5)
-    : [];
-  const myIssues = Array.isArray(myIssuesRaw)
-    ? myIssuesRaw.filter(i => !_MW_ISSUE_ACTIVE_STATUSES.has(i.status)).slice(0, 5)
-    : [];
-  const filedIssues = Array.isArray(filedIssuesRaw)
-    ? filedIssuesRaw.filter(i => !_MW_ISSUE_ACTIVE_STATUSES.has(i.status)).slice(0, 5)
-    : [];
-
-  // Empty state — no active work
-  if (!activeTasks.length && !assignedItems.length && !myIssues.length && !filedIssues.length) {
-    cols.innerHTML = `
-      <div class="mw-empty-state">
-        <div class="mw-empty-orb" aria-hidden="true">
-          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-        </div>
-        <div class="mw-empty-copy">
-          <span class="mw-empty-headline">All caught up</span>
-          <span class="mw-empty-sub">No active tasks or dev items assigned to you right now.</span>
-        </div>
-        <a href="/workspace" class="mw-empty-link">
-          Open Workspace
-          <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-        </a>
-      </div>`;
-    return;
-  }
-
-  let html = '';
-
-  // Tasks column — always shown if any tasks
-  if (activeTasks.length) {
-    html += `<div class="mw-col">
-      <div class="mw-col-header">
-        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-        Team Tasks
-        <span class="mw-col-count">${activeTasks.length}</span>
-      </div>
-      <div class="mw-items">
-        ${activeTasks.map(t => {
-          const code  = t.task_code ? `<span class="mw-code">${escapeHtml(t.task_code)}</span>` : '';
-          const title = escapeHtml((t.title || 'Untitled').slice(0, 72));
-          const due   = t.due_date ? `<span class="mw-due">${_mwFormatDate(t.due_date)}</span>` : '';
-          const slug  = t.status || 'open';
-          return `<div class="mw-item">
-            <span class="mw-status-dot" style="background:var(--mw-status-${escapeHtml(slug)}, #6b7280)" title="${escapeHtml(slug)}"></span>
-            <span class="mw-item-body">
-              ${code}
-              <span class="mw-item-title">${title}</span>
-            </span>
-            ${due}
-          </div>`;
-        }).join('')}
-      </div>
-      <a href="/workspace" class="mw-view-all">View all in Workspace
-        <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-      </a>
-    </div>`;
-  }
-
-  // Dev items column — only if developer
-  if (assignedItems.length) {
-    html += `<div class="mw-col">
-      <div class="mw-col-header">
-        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-        Dev Items
-        <span class="mw-col-count">${assignedItems.length}</span>
-      </div>
-      <div class="mw-items">
-        ${assignedItems.map(d => {
-          const status = d.status || 'pending';
-          const color  = _MW_DEV_STATUS_COLOR[status] || '#6b7280';
-          const label  = _MW_DEV_STATUS_LABEL[status] || status;
-          const title  = escapeHtml((d.title || 'Untitled').slice(0, 72));
-          return `<div class="mw-item">
-            <span class="mw-status-dot" style="background:${color}" title="${escapeHtml(label)}"></span>
-            <span class="mw-item-body">
-              <span class="mw-dev-label" style="color:${color}">${escapeHtml(label)}</span>
-              <span class="mw-item-title">${title}</span>
-            </span>
-          </div>`;
-        }).join('')}
-      </div>
-      <a href="/developer" class="mw-view-all">View all in Dev Board
-        <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-      </a>
-    </div>`;
-  }
-
-  // Issues assigned to me — only if any exist
-  if (myIssues.length) {
-    html += `<div class="mw-col">
-      <div class="mw-col-header">
-        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        Issues Assigned to Me
-        <span class="mw-col-count">${myIssues.length}</span>
-      </div>
-      <div class="mw-items">
-        ${myIssues.map(_mwIssueItemHtml).join('')}
-      </div>
-      <a href="/workspace?issues=mine" class="mw-view-all">View all in Workspace
-        <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-      </a>
-    </div>`;
-  }
-
-  // Issues I filed — only if any exist
-  if (filedIssues.length) {
-    html += `<div class="mw-col">
-      <div class="mw-col-header">
-        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-        Issues I Filed
-        <span class="mw-col-count">${filedIssues.length}</span>
-      </div>
-      <div class="mw-items">
-        ${filedIssues.map(_mwIssueItemHtml).join('')}
-      </div>
-      <a href="/workspace?issues=filed" class="mw-view-all">View all in Workspace
-        <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-      </a>
-    </div>`;
-  }
-
-  cols.innerHTML = html;
-}
 
 function _mwFormatDate(iso) {
   const d = new Date(iso);
@@ -812,77 +634,315 @@ function _mwFormatDate(iso) {
   return d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
 }
 
-/* ── Issues I Filed tab ───────────────────────────────────────────────────── */
+function _dashFmtDate(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return '—';
+  return d.toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' });
+}
 
-let _fiIssuesCache = [];
+const _MW_TASK_STATUS_COLOR = { open: '#6b7280', ongoing: '#f59e0b', done: '#22c55e' };
 
-async function loadFiledIssues(session) {
-  const feed    = document.getElementById('filedIssuesFeed');
-  const countEl = document.getElementById('filedIssuesCount');
+function _dashBadgeHtml(color, label) {
+  return `<span class="cl-type-badge" style="background:${color}1f;color:${color};border:1px solid ${color}3d;">${escapeHtml(label)}</span>`;
+}
+
+function _dashTrHtml(href, cells) {
+  return `<tr onclick="location.href='${href}'" style="cursor:pointer;">${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
+}
+
+function _dashRenderCategory(bodyId, countId, colspan, items, rowFn, emptyMsg) {
+  const body  = document.getElementById(bodyId);
+  const count = document.getElementById(countId);
+  if (count) {
+    count.textContent   = String(items.length);
+    count.style.display = items.length ? '' : 'none';
+  }
+  if (body) {
+    body.innerHTML = items.length
+      ? items.map(rowFn).join('')
+      : `<tr><td colspan="${colspan}" class="dash-cat-empty">${escapeHtml(emptyMsg)}</td></tr>`;
+  }
+}
+
+function _dashStatTile(value, label) {
+  return `<div class="dash-stat-tile"><div class="dash-stat-value">${value}</div><div class="dash-stat-label">${escapeHtml(label)}</div></div>`;
+}
+
+async function loadDashboard(session) {
+  if (!session?.username) return;
+  const headers   = { 'X-Gateway-Username': session.username };
+  const showDev   = session.isDeveloper || session.isAdmin;
+  const showAdmin = !!session.isAdmin;
+
+  const devSection   = document.getElementById('dashDevItemsSection');
+  const adminSection = document.getElementById('dashAdminTasksSection');
+  if (devSection)   devSection.style.display   = showDev   ? '' : 'none';
+  if (adminSection) adminSection.style.display = showAdmin ? '' : 'none';
+
+  const [tasksRes, devRes, adminTasksRes, myIssuesRes, filedIssuesRes] = await Promise.allSettled([
+    fetch('/api/user/tasks?scope=involved', { headers }),
+    showDev   ? fetch('/api/dev/items', { headers }) : Promise.resolve(null),
+    showAdmin ? fetch('/api/tasks', { headers })     : Promise.resolve(null),
+    fetch('/api/user/issues/mine', { headers }),
+    fetch('/api/user/issues/filed', { headers }),
+  ]);
+
+  const tasks = tasksRes.status === 'fulfilled' && tasksRes.value?.ok
+    ? await tasksRes.value.json().catch(() => []) : [];
+  const devItemsAll = (devRes.status === 'fulfilled' && devRes.value?.ok)
+    ? await devRes.value.json().catch(() => []) : [];
+  const adminTasksAll = (adminTasksRes.status === 'fulfilled' && adminTasksRes.value?.ok)
+    ? await adminTasksRes.value.json().catch(() => []) : [];
+  const myIssues = myIssuesRes.status === 'fulfilled' && myIssuesRes.value?.ok
+    ? await myIssuesRes.value.json().catch(() => []) : [];
+  const filedIssues = filedIssuesRes.status === 'fulfilled' && filedIssuesRes.value?.ok
+    ? await filedIssuesRes.value.json().catch(() => []) : [];
+
+  const devItems = Array.isArray(devItemsAll)
+    ? devItemsAll.filter(d => d.assigned_to === session.username || d.created_by === session.username)
+    : [];
+  const adminTasks = Array.isArray(adminTasksAll)
+    ? adminTasksAll.filter(t => t.assigned_to === session.username || t.created_by === session.username)
+    : [];
+  const tasksArr      = Array.isArray(tasks) ? tasks : [];
+  const myIssuesArr   = Array.isArray(myIssues) ? myIssues : [];
+  const filedArr      = Array.isArray(filedIssues) ? filedIssues : [];
+
+  _dashRenderCategory('dashTeamTasksList', 'dashTeamTasksCount', 4, tasksArr, t => {
+    const slug  = t.status || 'open';
+    const color = _MW_TASK_STATUS_COLOR[slug] || '#6b7280';
+    return _dashTrHtml(`/workspace?task=${encodeURIComponent(t.id)}`, [
+      t.task_code ? escapeHtml(t.task_code) : '—',
+      escapeHtml((t.title || 'Untitled').slice(0, 96)),
+      _dashBadgeHtml(color, slug),
+      t.due_date ? escapeHtml(_mwFormatDate(t.due_date)) : '—',
+    ]);
+  }, 'No team tasks assigned to or created by you.');
+
+  if (showAdmin) {
+    _dashRenderCategory('dashAdminTasksList', 'dashAdminTasksCount', 2, adminTasks, t => {
+      const slug = t.status || 'open';
+      return _dashTrHtml(`/tasks?task=${encodeURIComponent(t.id)}`, [
+        escapeHtml((t.task_name || 'Untitled').slice(0, 96)),
+        _dashBadgeHtml('#6b7280', slug),
+      ]);
+    }, 'No admin tasks assigned to or created by you.');
+  }
+
+  if (showDev) {
+    _dashRenderCategory('dashDevItemsList', 'dashDevItemsCount', 3, devItems, d => {
+      const status = d.status || 'pending';
+      const color  = _MW_DEV_STATUS_COLOR[status] || '#6b7280';
+      const label  = _MW_DEV_STATUS_LABEL[status] || status;
+      return _dashTrHtml(`/developer?item=${encodeURIComponent(d.id)}`, [
+        d.dev_item_code ? escapeHtml(d.dev_item_code) : '—',
+        escapeHtml((d.title || 'Untitled').slice(0, 96)),
+        _dashBadgeHtml(color, label),
+      ]);
+    }, 'No dev items assigned to or created by you.');
+  }
+
+  _dashRenderCategory('dashIssuesAssignedList', 'dashIssuesAssignedCount', 5, myIssuesArr, iss => {
+    const status = iss.status || 'open';
+    const color   = _MW_ISSUE_STATUS_COLOR[status] || '#6b7280';
+    const label   = _MW_ISSUE_STATUS_LABEL[status] || status;
+    const title   = escapeHtml((iss.title || _clStripHtml(iss.description) || 'Untitled issue').slice(0, 96));
+    return _dashTrHtml(`/admin/issues/${encodeURIComponent(iss.id)}`, [
+      iss.ticket_number ? escapeHtml(iss.ticket_number) : '—',
+      title,
+      _dashBadgeHtml(color, label),
+      iss.priority ? escapeHtml(iss.priority) : '—',
+      _dashFmtDate(iss.created_at),
+    ]);
+  }, 'No issues currently assigned to you.');
+
+  // Issues I Filed — dedicated table
+  _dashRenderCategory('filedIssuesBody', 'filedIssuesCount', 5, filedArr, iss => {
+    const status = iss.status || 'open';
+    const color   = _MW_ISSUE_STATUS_COLOR[status] || '#6b7280';
+    const label   = _MW_ISSUE_STATUS_LABEL[status] || status;
+    const title   = escapeHtml((iss.title || _clStripHtml(iss.description) || 'Untitled issue').slice(0, 96));
+    return _dashTrHtml(`/admin/issues/${encodeURIComponent(iss.id)}`, [
+      iss.ticket_number ? escapeHtml(iss.ticket_number) : '—',
+      title,
+      _dashBadgeHtml(color, label),
+      iss.priority ? escapeHtml(iss.priority) : '—',
+      _dashFmtDate(iss.created_at),
+    ]);
+  }, "You haven't filed any issues yet.");
+
+  // Summary analytics strip
+  const statsEl = document.getElementById('dashStats');
+  if (statsEl) {
+    const tiles = [_dashStatTile(tasksArr.length, 'Team Tasks')];
+    if (showAdmin) tiles.push(_dashStatTile(adminTasks.length, 'Admin Tasks'));
+    if (showDev)   tiles.push(_dashStatTile(devItems.length, 'Dev Items'));
+    tiles.push(_dashStatTile(myIssuesArr.length, 'Issues Assigned'));
+    tiles.push(_dashStatTile(filedArr.length, 'Issues Filed'));
+    statsEl.innerHTML = tiles.join('');
+  }
+}
+
+/* ── Discussions tab ─────────────────────────────────────────────────────── */
+
+const _DISC_STATUS_COLOR = {
+  pending: '#6b7280', scheduled: '#3b82f6', cancelled: '#ef4444', finished: '#22c55e',
+};
+const _DISC_STATUS_LABEL = {
+  pending: 'Pending', scheduled: 'Scheduled', cancelled: 'Cancelled', finished: 'Finished',
+};
+let _discSession   = null;
+let _discCache     = [];
+let _discViewId    = null;
+let _discViewItems = [];
+
+async function loadDiscussions(session) {
+  const feed    = document.getElementById('discussionsFeed');
+  const countEl = document.getElementById('discussionsCount');
   if (!feed || !session?.username) return;
+  _discSession = session;
 
   try {
-    const res  = await fetch('/api/user/issues/filed', { headers: { 'X-Gateway-Username': session.username } });
+    const res  = await fetch('/api/user/discussions', { headers: { 'X-Gateway-Username': session.username } });
     const data = res.ok ? await res.json().catch(() => []) : [];
-    _fiIssuesCache = Array.isArray(data) ? data : [];
+    _discCache = Array.isArray(data) ? data : [];
 
     if (countEl) {
-      countEl.textContent   = String(_fiIssuesCache.length);
-      countEl.style.display = _fiIssuesCache.length ? '' : 'none';
+      countEl.textContent   = String(_discCache.length);
+      countEl.style.display = _discCache.length ? '' : 'none';
     }
-    _renderFiledIssues();
+    _renderDiscussions();
   } catch {
-    feed.innerHTML = '<div class="changelog-empty">Couldn\'t load your filed issues.</div>';
+    feed.innerHTML = '<div class="changelog-empty">Couldn\'t load your discussions.</div>';
   }
 }
 
-function _renderFiledIssues() {
-  const feed = document.getElementById('filedIssuesFeed');
+function _renderDiscussions() {
+  const feed = document.getElementById('discussionsFeed');
   if (!feed) return;
-  const issues = _fiIssuesCache;
-
-  if (!issues.length) {
-    feed.innerHTML = '<div class="changelog-empty">You haven\'t filed any issues yet.</div>';
+  if (!_discCache.length) {
+    feed.innerHTML = '<div class="changelog-empty">You have no discussions yet.</div>';
     return;
   }
-
-  const groupBy = document.getElementById('filedIssuesGroupBy')?.value || '';
-  const groups  = dgGroupItems(issues, groupBy, 'created_at');
-
-  feed.innerHTML = groups
-    ? groups.map(g => dgGroupHeaderDivHtml(g.label, g.items.length) + g.items.map(_fiEntryHtml).join('')).join('')
-    : issues.map(_fiEntryHtml).join('');
+  feed.innerHTML = _discCache.map(_discEntryHtml).join('');
 }
 
-function _fiEntryHtml(iss) {
-  const status   = iss.status || 'open';
-  const color    = _MW_ISSUE_STATUS_COLOR[status] || '#6b7280';
-  const label    = _MW_ISSUE_STATUS_LABEL[status] || status;
-  const title    = escapeHtml((iss.title || _clStripHtml(iss.description) || 'Untitled issue').slice(0, 120));
-  const ticket   = iss.ticket_number ? `<span class="cl-sys-pill">${escapeHtml(iss.ticket_number)}</span>` : '';
-  const category = iss.request_category || iss.ticket_type;
-  const assignee = iss.assigned_to ? `<span class="cl-assignee">→ ${escapeHtml(iss.assigned_to)}</span>` : '<span>Unassigned</span>';
-  const timeStr  = _clTimeAgo(iss.created_at);
+function _discEntryHtml(d) {
+  const status  = d.status || 'pending';
+  const color   = _DISC_STATUS_COLOR[status] || '#6b7280';
+  const label   = _DISC_STATUS_LABEL[status] || status;
+  const title   = escapeHtml((d.title || 'Untitled discussion').slice(0, 120));
+  const sched   = d.scheduled_at ? `<span class="cl-sys-pill">${escapeHtml(_mwFormatDate(d.scheduled_at))}</span>` : '';
+  const dept    = d.department_name ? `<span class="cl-sys-pill">${escapeHtml(d.department_name)}</span>` : '';
+  const count   = (d.participants || []).length;
+  const peopleStr = count ? `${count} participant${count !== 1 ? 's' : ''}` : 'No participants';
 
   return `
-  <div class="cl-entry">
+  <div class="cl-entry" onclick="openDiscViewModal('${escapeHtml(d.id)}')" style="cursor:pointer;">
     <div class="cl-icon" style="background:${color}1f;color:${color}">
-      <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
     </div>
     <div class="cl-body">
       <div class="cl-top">
         <span class="cl-type-badge" style="background:${color}1f;color:${color};border:1px solid ${color}3d;">${escapeHtml(label)}</span>
-        ${ticket}
-        ${category ? `<span class="cl-sys-pill">${escapeHtml(category)}</span>` : ''}
+        ${sched}
+        ${dept}
       </div>
       <div class="cl-title" title="${title}">${title}</div>
       <div class="cl-meta">
-        ${assignee}
-        <span class="cl-meta-sep">·</span>
-        <span>${escapeHtml(timeStr)}</span>
+        <span>${escapeHtml(peopleStr)}</span>
       </div>
     </div>
   </div>`;
+}
+
+function openDiscViewModal(id) {
+  const d = _discCache.find(x => x.id === id);
+  if (!d) return;
+  _discViewId = id;
+  document.getElementById('discViewTitle').textContent = d.title || 'Untitled discussion';
+  const status = d.status || 'pending';
+  const bits = [_DISC_STATUS_LABEL[status] || status];
+  if (d.scheduled_at) bits.push(`Scheduled for ${_mwFormatDate(d.scheduled_at)}`);
+  if (d.department_name) bits.push(d.department_name);
+  document.getElementById('discViewMeta').textContent = bits.join(' · ');
+  document.getElementById('discViewDesc').textContent = d.description || 'No description provided.';
+  document.getElementById('discViewCommentInput').value = '';
+  document.getElementById('discViewCommentError').style.display = 'none';
+  _loadDiscViewComments(id);
+  document.getElementById('discViewModal').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeDiscViewModal() {
+  document.getElementById('discViewModal').classList.remove('open');
+  document.body.style.overflow = '';
+  _discViewId = null;
+}
+
+async function _loadDiscViewComments(id) {
+  const list = document.getElementById('discViewCommentsList');
+  if (!list || !_discSession?.username) return;
+  list.innerHTML = '<div class="health-loading"><div class="spinner"></div><span>Loading…</span></div>';
+  try {
+    const res = await fetch(`/api/discussions/${encodeURIComponent(id)}/comments`, {
+      headers: { 'X-Gateway-Username': _discSession.username },
+    });
+    if (!res.ok) throw new Error('Failed');
+    _discViewItems = await res.json();
+    _renderDiscViewComments();
+  } catch {
+    list.innerHTML = '<div class="epic-comments-empty">Failed to load comments.</div>';
+  }
+}
+
+function _renderDiscViewComments() {
+  const list    = document.getElementById('discViewCommentsList');
+  const countEl = document.getElementById('discViewCommentCount');
+  if (!list) return;
+  if (countEl) countEl.textContent = _discViewItems.length || '';
+  if (!_discViewItems.length) {
+    list.innerHTML = '<div class="epic-comments-empty">No comments yet.</div>';
+    return;
+  }
+  list.innerHTML = _discViewItems.map(c => {
+    const name = escapeHtml(c.username || 'Unknown');
+    const init = escapeHtml((c.username || '?').charAt(0).toUpperCase());
+    return `<div class="epic-comment-entry">
+      <div class="epic-comment-avatar">${init}</div>
+      <div class="epic-comment-body">
+        <div class="epic-comment-meta">
+          <span class="epic-comment-author">${name}</span>
+          <span class="epic-comment-time">${_clTimeAgo(c.created_at)}</span>
+        </div>
+        <div class="epic-comment-text">${escapeHtml(c.comment || '').replace(/\n/g, '<br>')}</div>
+      </div>
+    </div>`;
+  }).join('');
+  list.scrollTop = list.scrollHeight;
+}
+
+async function postDiscViewComment() {
+  if (!_discViewId || !_discSession?.username) return;
+  const input   = document.getElementById('discViewCommentInput');
+  const errEl   = document.getElementById('discViewCommentError');
+  const comment = (input?.value || '').trim();
+  errEl.style.display = 'none';
+  if (!comment) { errEl.textContent = 'Comment cannot be empty.'; errEl.style.display = ''; return; }
+  try {
+    const res = await fetch(`/api/discussions/${encodeURIComponent(_discViewId)}/comments`, {
+      method:  'POST',
+      headers: { 'X-Gateway-Username': _discSession.username, 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ comment }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Failed to post comment');
+    input.value = '';
+    _loadDiscViewComments(_discViewId);
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.style.display = '';
+  }
 }
 
 function buildAccessPanel(session) {
@@ -1970,7 +2030,7 @@ function _applySectionStates() {
 
 /* ── Portal Tabs ── */
 
-const _GW_TABS = ['systems', 'health', 'changes', 'filed', 'access'];
+const _GW_TABS = ['dashboard', 'systems', 'health', 'changes', 'discussions', 'access'];
 const _GW_TAB_KEY = 'rgmc-portal-tab';
 
 function switchPortalTab(name) {
@@ -1992,7 +2052,7 @@ function switchPortalTab(name) {
 document.addEventListener('DOMContentLoaded', () => {
   // Restore last active portal tab
   const savedTab = localStorage.getItem(_GW_TAB_KEY);
-  if (savedTab && savedTab !== 'systems') switchPortalTab(savedTab);
+  if (savedTab && savedTab !== 'dashboard') switchPortalTab(savedTab);
 
   // Check for existing session — shows gate or restores portal
   initGate();

@@ -361,6 +361,9 @@ def _submit_helpdesk_issue():
     if missing:
         return jsonify({"success": False, "error": f"Missing: {', '.join(missing)}"}), 400
 
+    if form_data["request_type_name"] == "Feature Proposal" and not form_data["title"]:
+        return jsonify({"success": False, "error": "Missing: Short Description of the Feature"}), 400
+
     if form_data["anydesk_id"] and not re.match(r'^\d{9}$', form_data["anydesk_id"]):
         return jsonify({"success": False, "error": "AnyDesk ID must be exactly 9 digits"}), 400
 
@@ -1049,6 +1052,71 @@ def admin_promote_issue_to_epic(issue_id):
             current_app.logger.warning("promote-epic bot notify failed: %s", exc)
 
     return jsonify({"success": True, "epic_id": epic_id})
+
+
+@issues_bp.post("/api/admin/issues/<issue_id>/promote-discussion")
+def admin_promote_issue_to_discussion(issue_id):
+    admin_username, issue, err = _require_issue_access(issue_id)
+    if err:
+        return jsonify(err[0]), err[1]
+
+    if issue.get("discussion_id"):
+        return jsonify({"error": "Already promoted to a discussion"}), 409
+
+    _plain_desc = _strip_html(issue.get('description') or '')
+    body = request.get_json(silent=True) or {}
+    title = (body.get("title") or "").strip() or (
+        issue.get("title") or
+        f"[{issue['site_name']}] {_plain_desc[:80]}{'…' if len(_plain_desc) > 80 else ''}"
+    )
+    description = (
+        f"Reported by {issue['employee_name']} ({issue['company_name']}, {issue.get('department', '')})\n"
+        f"Email: {issue['email']}\n\n"
+        f"{_plain_desc}"
+    )
+    raw_participants = body.get("participants") or []
+    participants = list(dict.fromkeys(p for p in raw_participants if p)) if isinstance(raw_participants, list) else []
+    if issue.get("assigned_to") and issue["assigned_to"] not in participants:
+        participants.append(issue["assigned_to"])
+
+    from services.discussions import add_discussion_comment
+    try:
+        new_discussion = supabase_req("POST", "/discussions", data={
+            "title":       title,
+            "description": description,
+            "status":      "pending",
+            "participants": participants,
+            "created_by":  admin_username,
+        })
+    except Exception as exc:
+        current_app.logger.error("promote-discussion create discussion failed: %s", exc)
+        return jsonify({"error": "Failed to create discussion"}), 500
+
+    discussion = new_discussion[0] if new_discussion else {}
+    discussion_id = discussion.get("id")
+    if discussion_id:
+        try:
+            supabase_req("PATCH", "/issues", data={"discussion_id": discussion_id}, params={"id": f"eq.{issue_id}"})
+        except Exception as exc:
+            current_app.logger.error("promote-discussion link issue failed: %s", exc)
+
+        ticket_ref = issue.get("ticket_number") or issue_id[:8]
+        try:
+            supabase_req("POST", "/issue_comments", data={
+                "issue_id": issue_id,
+                "username": admin_username,
+                "comment":  f'Promoted to Discussion "{title}" by {admin_username}.',
+            })
+        except Exception as exc:
+            current_app.logger.warning("promote-discussion issue comment failed: %s", exc)
+
+        try:
+            add_discussion_comment(discussion_id, admin_username,
+                                    f'Discussion created from issue #{ticket_ref}, promoted by {admin_username}.')
+        except Exception as exc:
+            current_app.logger.warning("promote-discussion discussion comment failed: %s", exc)
+
+    return jsonify({"success": True, "discussion_id": discussion_id})
 
 
 @issues_bp.get("/api/issues/<issue_id>/activity")

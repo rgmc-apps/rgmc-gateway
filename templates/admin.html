@@ -73,6 +73,10 @@
             <span class="admin-sb-badge admin-sb-badge--pulse" id="newIssuesCount" style="display:none;"></span>
             <span class="admin-sb-badge admin-sb-badge--red" id="openIssuesCount" style="display:none;"></span>
           </button>
+          <button class="admin-sb-item admin-tab" data-tab="discussions" onclick="switchTab('discussions')">
+            <svg class="admin-sb-icon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span class="admin-sb-label">Discussions</span>
+          </button>
           <button class="admin-sb-item admin-tab" data-tab="outages" onclick="switchTab('outages')">
             <svg class="admin-sb-icon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
             <span class="admin-sb-label">Outages</span>
@@ -468,6 +472,19 @@
 
       <div id="issues-body" class="admin-table-wrap">
         <div class="admin-loading"><div class="spinner"></div><span>Loading issues…</span></div>
+      </div>
+    </div>
+
+    <!-- ── Discussions Panel ── -->
+    <div id="panel-discussions" class="admin-panel">
+      <div class="cf-toolbar">
+        <button class="cf-add-btn" onclick="openDiscModal(null)">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          New Discussion
+        </button>
+      </div>
+      <div id="discussions-body" class="admin-table-wrap">
+        <div class="admin-loading"><div class="spinner"></div><span>Loading discussions…</span></div>
       </div>
     </div>
 
@@ -1521,6 +1538,10 @@
                 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
                 Promote to Epic
               </button>
+              <button class="iss-actions-item" id="issPromoteDiscBtn" onclick="promoteIssueToDiscussion()">
+                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                Promote to Discussion
+              </button>
               <div class="iss-actions-divider"></div>
               <!-- Link / Duplicate -->
               <button class="iss-actions-item" id="issLinkBtn" onclick="openIssueLinkModal()">
@@ -2345,6 +2366,180 @@
       <div class="modal-actions" style="padding:16px 28px 20px;">
         <button type="button" class="btn-modal-cancel" onclick="closePromoteEpicModal()">Cancel</button>
         <button type="button" class="btn-modal-submit" id="promoteEpicSubmitBtn" onclick="submitPromoteEpic()">Promote</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Promote to Discussion Modal (from an Issue) ── -->
+  <div id="promoteDiscModal" class="modal-overlay">
+    <div class="modal" style="max-width:480px;">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">Promote to Discussion</h3>
+          <p class="modal-site-name">A discussion will be created and linked to this issue.</p>
+        </div>
+        <button class="modal-close" onclick="closePromoteDiscModal()" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-form promote-modal-form" style="gap:16px;">
+        <div class="form-group form-group-full">
+          <label class="form-label" for="promoteDiscTitle">Title</label>
+          <input class="form-input" type="text" id="promoteDiscTitle" placeholder="Enter a title for the discussion…">
+        </div>
+        <div class="form-group form-group-full">
+          <label class="form-label">Participants <span class="form-label-hint">(optional)</span></label>
+          <div class="sys-multi-wrap" id="promoteDiscParticipantsWrap">
+            <button type="button" class="form-input sys-multi-trigger" onclick="togglePromoteDiscParticipantsDropdown()">
+              <span id="promoteDiscParticipantsLabel" class="sys-multi-label-text is-placeholder">— None —</span>
+              <svg class="sys-multi-chevron" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="sys-multi-dropdown" id="promoteDiscParticipantsDropdown"></div>
+          </div>
+        </div>
+        <div id="promoteDiscError" class="admin-error" style="display:none;margin:0;"></div>
+      </div>
+      <div class="modal-actions" style="padding:16px 28px 20px;">
+        <button type="button" class="btn-modal-cancel" onclick="closePromoteDiscModal()">Cancel</button>
+        <button type="button" class="btn-modal-submit" id="promoteDiscSubmitBtn" onclick="submitPromoteDiscussion()">Promote</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Discussion Detail Modal (also used for "+ New Discussion") ── -->
+  <div id="discDetailModal" class="modal-overlay">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="discModalTitle">New Discussion</h3>
+          <p class="modal-site-name" id="discModalMeta">Fill in the details below</p>
+        </div>
+        <button class="modal-close" onclick="closeDiscModal()" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="item-detail-body">
+          <!-- Left: discussion form -->
+          <div class="item-detail-form">
+            <div class="form-group">
+              <label class="form-label" for="discTitle">Title</label>
+              <input class="form-input" type="text" id="discTitle" placeholder="What is this discussion about?">
+            </div>
+
+            <div class="disc-status-row" id="discStatusRow" style="display:none;">
+              <span id="discStatusBadge" class="disc-status-badge"></span>
+              <span id="discScheduledLabel" class="form-label-hint"></span>
+              <div class="disc-status-actions" id="discStatusActions"></div>
+            </div>
+            <div class="disc-schedule-panel" id="discSchedulePanel" style="display:none;">
+              <input type="datetime-local" class="form-input" id="discSchedulePanelInput" style="max-width:220px;">
+              <button type="button" class="disc-action-btn disc-action-btn--primary" onclick="confirmDiscSchedule()">Confirm</button>
+              <button type="button" class="disc-action-btn" onclick="closeDiscSchedulePanel()">Cancel</button>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Participants <span class="form-label-hint">(optional)</span></label>
+              <div class="sys-multi-wrap" id="discParticipantsWrap">
+                <button type="button" class="form-input sys-multi-trigger" onclick="toggleDiscParticipantsDropdown()">
+                  <span id="discParticipantsLabel" class="sys-multi-label-text is-placeholder">— None —</span>
+                  <svg class="sys-multi-chevron" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div class="sys-multi-dropdown" id="discParticipantsDropdown"></div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Department <span class="form-label-hint">(optional)</span></label>
+              <div class="put-sd-wrap" id="discDeptWrap">
+                <button type="button" class="put-sd-trigger" onclick="discDeptToggle()">
+                  <span class="put-sd-label" id="discDeptLabel">— None —</span>
+                  <svg class="put-sd-chevron" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div class="put-sd-dropdown" id="discDeptDropdown">
+                  <div class="put-sd-search-wrap">
+                    <input class="put-sd-search" type="text" id="discDeptSearch" placeholder="Search departments…"
+                      oninput="discDeptFilter(this.value)" onkeydown="discDeptKeydown(event)" autocomplete="off">
+                  </div>
+                  <div class="put-sd-list" id="discDeptList"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group" id="discScheduleAtGroup">
+              <label class="form-label" for="discScheduledAt">Scheduled Date/Time <span class="form-label-hint">(optional)</span></label>
+              <input class="form-input" type="datetime-local" id="discScheduledAt">
+            </div>
+
+            <div class="form-group form-group-full">
+              <label class="form-label" for="discDesc">Description</label>
+              <textarea class="form-input form-textarea" id="discDesc" rows="5" placeholder="Describe what needs to be discussed…"></textarea>
+            </div>
+
+            <div class="disc-promote-row" id="discPromoteRow" style="display:none;">
+              <button type="button" class="disc-action-btn" id="discPromoteEpicBtn" onclick="discPromoteEpic()">Promote to Epic</button>
+              <button type="button" class="disc-action-btn" id="discPromoteDevBtn" onclick="discPromoteDevItem()">Promote to Dev Item</button>
+              <button type="button" class="disc-action-btn" id="discPromoteTaskBtn" onclick="discPromoteTask()">Promote to Task</button>
+            </div>
+            <div class="disc-create-items-row" id="discCreateItemsRow" style="display:none;">
+              <button type="button" class="disc-action-btn" id="discCreateDevItemsBtn" onclick="openDiscCreateItemsModal('dev')" style="display:none;">Create dev item per participant</button>
+              <button type="button" class="disc-action-btn" onclick="openDiscCreateItemsModal('task')">Create task per participant</button>
+            </div>
+          </div>
+
+          <!-- Right: comments -->
+          <div class="item-detail-log" id="discCommentsPane" style="display:none;">
+            <div class="detail-log-header">
+              <span>Discussion</span>
+              <span class="dev-list-count-badge" id="discCommentCount"></span>
+            </div>
+            <div id="discCommentsList" class="epic-comments-list">
+              <div class="admin-loading"><div class="spinner"></div><span>Loading…</span></div>
+            </div>
+            <div class="epic-comment-compose">
+              <div class="epic-comment-compose-right">
+                <textarea id="discCommentInput" class="form-input form-textarea epic-comment-textarea"
+                  rows="2" placeholder="Add a comment…"
+                  onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter')postDiscComment()"></textarea>
+                <div class="epic-comment-compose-foot">
+                  <span class="epic-comment-hint">Ctrl+Enter to post</span>
+                  <div id="discCommentError" class="form-state form-error" style="display:none;">
+                    <span id="discCommentErrorMsg"></span>
+                  </div>
+                  <button type="button" class="btn-modal-submit" onclick="postDiscComment()">Post</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="item-detail-footer">
+        <button type="button" class="btn-detail-delete" id="discDeleteBtn" onclick="deleteCurrentDiscussion()" style="display:none;">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+          Delete
+        </button>
+        <div class="item-detail-footer-right">
+          <div id="discFormLoading" class="form-state" style="display:none;"><div class="spinner"></div><span>Saving…</span></div>
+          <div id="discFormError" class="form-state form-error" style="display:none;"></div>
+          <button type="button" class="btn-modal-cancel" onclick="closeDiscModal()">Cancel</button>
+          <button type="button" class="btn-modal-submit" id="discSaveBtn" onclick="saveDiscussion()">Save Discussion</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Discussion: Create Dev Items / Tasks per Participant ── -->
+  <div id="discCreateItemsModal" class="modal-overlay">
+    <div class="modal" style="max-width:420px;">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="discCreateItemsTitle">Create Items</h3>
+          <p class="modal-site-name">Choose which participants get one.</p>
+        </div>
+        <button class="modal-close" onclick="closeDiscCreateItemsModal()" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-form promote-modal-form">
+        <div class="disc-checklist-list" id="discCreateItemsList"></div>
+      </div>
+      <div class="modal-actions" style="padding:16px 28px 20px;">
+        <button type="button" class="btn-modal-cancel" onclick="closeDiscCreateItemsModal()">Cancel</button>
+        <button type="button" class="btn-modal-submit" id="discCreateItemsSubmitBtn" onclick="submitDiscCreateItems()">Create</button>
       </div>
     </div>
   </div>

@@ -37,22 +37,13 @@
   <main class="main" id="mainContent" style="visibility:hidden">
   <div class="portal-content">
 
-    <!-- My Active Work -->
-    <section id="myWorkSection" class="my-work-section" style="display:none">
-      <div class="my-work-header">
-        <div class="my-work-title-row">
-          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-          <span class="my-work-title">My Active Work</span>
-        </div>
-      </div>
-      <div class="my-work-columns" id="myWorkColumns">
-        <!-- populated by JS -->
-      </div>
-    </section>
-
     <!-- Portal Tabs -->
     <nav class="gw-tabs" role="tablist" aria-label="Portal sections">
-      <button type="button" class="gw-tab active" id="gwTabBtn-systems" role="tab" aria-selected="true" aria-controls="gwTabPanel-systems" onclick="switchPortalTab('systems')">
+      <button type="button" class="gw-tab active" id="gwTabBtn-dashboard" role="tab" aria-selected="true" aria-controls="gwTabPanel-dashboard" onclick="switchPortalTab('dashboard')">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        My Dashboard
+      </button>
+      <button type="button" class="gw-tab" id="gwTabBtn-systems" role="tab" aria-selected="false" aria-controls="gwTabPanel-systems" onclick="switchPortalTab('systems')">
         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
         Systems
       </button>
@@ -64,9 +55,9 @@
         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 16 14"/></svg>
         Recent Changes
       </button>
-      <button type="button" class="gw-tab" id="gwTabBtn-filed" role="tab" aria-selected="false" aria-controls="gwTabPanel-filed" onclick="switchPortalTab('filed')">
-        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-        Issues I Filed
+      <button type="button" class="gw-tab" id="gwTabBtn-discussions" role="tab" aria-selected="false" aria-controls="gwTabPanel-discussions" onclick="switchPortalTab('discussions')">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        Discussions
       </button>
       <button type="button" class="gw-tab" id="gwTabBtn-access" role="tab" aria-selected="false" aria-controls="gwTabPanel-access" onclick="switchPortalTab('access')">
         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
@@ -74,7 +65,138 @@
       </button>
     </nav>
 
-    <div class="gw-tab-panel" id="gwTabPanel-systems" role="tabpanel" aria-labelledby="gwTabBtn-systems">
+    <div class="gw-tab-panel" id="gwTabPanel-dashboard" role="tabpanel" aria-labelledby="gwTabBtn-dashboard">
+
+      <!-- Summary analytics -->
+      <div class="dash-stats" id="dashStats">
+        <!-- populated by JS -->
+      </div>
+
+      <!-- Categorized "everything I'm involved in" -->
+      <section class="section" data-sec="dash-team-tasks">
+        <div class="section-label">
+          <h2 class="section-title">Team Tasks</h2>
+          <span class="mw-col-count" id="dashTeamTasksCount" style="display:none;"></span>
+          <div class="cl-sec-controls">
+            <a href="/workspace" class="mw-view-all" style="margin:0;padding:0;border:none;">Manage in Workspace
+              <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </a>
+            <button class="sec-toggle-btn" onclick="toggleSection('dash-team-tasks')" title="Collapse section" aria-label="Collapse Team Tasks">
+              <svg class="sec-toggle-icon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="section-body" id="sb-dash-team-tasks">
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead><tr><th>Code</th><th>Title</th><th>Status</th><th>Due</th></tr></thead>
+              <tbody id="dashTeamTasksList">
+                <tr><td colspan="4"><div class="health-loading"><div class="spinner"></div><span>Loading…</span></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" data-sec="dash-admin-tasks" id="dashAdminTasksSection" style="display:none">
+        <div class="section-label">
+          <h2 class="section-title">Admin Tasks</h2>
+          <span class="mw-col-count" id="dashAdminTasksCount" style="display:none;"></span>
+          <div class="cl-sec-controls">
+            <a href="/tasks" class="mw-view-all" style="margin:0;padding:0;border:none;">Open Tasks Board
+              <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </a>
+            <button class="sec-toggle-btn" onclick="toggleSection('dash-admin-tasks')" title="Collapse section" aria-label="Collapse Admin Tasks">
+              <svg class="sec-toggle-icon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="section-body" id="sb-dash-admin-tasks">
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead><tr><th>Title</th><th>Status</th></tr></thead>
+              <tbody id="dashAdminTasksList"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" data-sec="dash-dev-items" id="dashDevItemsSection" style="display:none">
+        <div class="section-label">
+          <h2 class="section-title">Dev Items</h2>
+          <span class="mw-col-count" id="dashDevItemsCount" style="display:none;"></span>
+          <div class="cl-sec-controls">
+            <a href="/developer" class="mw-view-all" style="margin:0;padding:0;border:none;">Open Dev Board
+              <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </a>
+            <button class="sec-toggle-btn" onclick="toggleSection('dash-dev-items')" title="Collapse section" aria-label="Collapse Dev Items">
+              <svg class="sec-toggle-icon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="section-body" id="sb-dash-dev-items">
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead><tr><th>Code</th><th>Title</th><th>Status</th></tr></thead>
+              <tbody id="dashDevItemsList"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" data-sec="dash-issues-assigned">
+        <div class="section-label">
+          <h2 class="section-title">Issues Assigned to Me</h2>
+          <span class="mw-col-count" id="dashIssuesAssignedCount" style="display:none;"></span>
+          <div class="cl-sec-controls">
+            <button class="sec-toggle-btn" onclick="toggleSection('dash-issues-assigned')" title="Collapse section" aria-label="Collapse Issues Assigned to Me">
+              <svg class="sec-toggle-icon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="section-body" id="sb-dash-issues-assigned">
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead><tr><th>Ticket</th><th>Title</th><th>Status</th><th>Priority</th><th>Date</th></tr></thead>
+              <tbody id="dashIssuesAssignedList">
+                <tr><td colspan="5"><div class="health-loading"><div class="spinner"></div><span>Loading…</span></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Issues I Filed — dedicated table -->
+      <section class="section filed-issues-section" id="filedIssuesSection" data-sec="filed-issues">
+        <div class="section-label" id="filedIssuesLabel">
+          <h2 class="section-title">Issues I Filed</h2>
+          <span class="mw-col-count" id="filedIssuesCount" style="display:none;"></span>
+          <div class="cl-sec-controls">
+            <a href="/workspace?issues=filed" class="mw-view-all" style="margin:0;padding:0;border:none;">Manage in Workspace
+              <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </a>
+            <button class="sec-toggle-btn" onclick="toggleSection('filed-issues')" title="Collapse section" aria-label="Collapse Issues I Filed">
+              <svg class="sec-toggle-icon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="section-body" id="sb-filed-issues">
+          <div class="admin-table-wrap">
+            <table class="admin-table" id="filedIssuesTable">
+              <thead>
+                <tr><th>Ticket</th><th>Title</th><th>Status</th><th>Priority</th><th>Date</th></tr>
+              </thead>
+              <tbody id="filedIssuesBody">
+                <tr><td colspan="5"><div class="health-loading"><div class="spinner"></div><span>Loading your filed issues…</span></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </div><!-- /gwTabPanel-dashboard -->
+
+    <div class="gw-tab-panel" id="gwTabPanel-systems" role="tabpanel" aria-labelledby="gwTabBtn-systems" hidden>
 
     <!-- View Toggle -->
     <div class="view-toggle-bar">
@@ -407,36 +529,27 @@
 
     </div><!-- /gwTabPanel-changes -->
 
-    <div class="gw-tab-panel" id="gwTabPanel-filed" role="tabpanel" aria-labelledby="gwTabBtn-filed" hidden>
+    <div class="gw-tab-panel" id="gwTabPanel-discussions" role="tabpanel" aria-labelledby="gwTabBtn-discussions" hidden>
 
-    <!-- Issues I Filed -->
-    <section class="section filed-issues-section" id="filedIssuesSection" data-sec="filed-issues">
-      <div class="section-label" id="filedIssuesLabel">
-        <h2 class="section-title">Issues I Filed</h2>
-        <span class="mw-col-count" id="filedIssuesCount" style="display:none;"></span>
+    <!-- Discussions -->
+    <section class="section" id="discussionsSection" data-sec="discussions">
+      <div class="section-label" id="discussionsLabel">
+        <h2 class="section-title">Discussions</h2>
+        <span class="mw-col-count" id="discussionsCount" style="display:none;"></span>
         <div class="cl-sec-controls">
-          <select class="iss-filter-input iss-filter-select dg-group-select" id="filedIssuesGroupBy" onchange="_renderFiledIssues()" title="Group by date reported" style="height:28px;font-size:12px;min-width:140px;">
-            <option value="">No grouping</option>
-            <option value="quarter">Year / Quarter</option>
-            <option value="month">Year / Month</option>
-            <option value="week">Year / Week</option>
-          </select>
-          <a href="/workspace?issues=filed" class="mw-view-all" style="margin:0;padding:0;border:none;">Manage in Workspace
-            <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-          </a>
-          <button class="sec-toggle-btn" onclick="toggleSection('filed-issues')" title="Collapse section" aria-label="Collapse Issues I Filed">
+          <button class="sec-toggle-btn" onclick="toggleSection('discussions')" title="Collapse section" aria-label="Collapse Discussions">
             <svg class="sec-toggle-icon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
           </button>
         </div>
       </div>
-      <div class="section-body" id="sb-filed-issues">
-        <div class="changelog-feed" id="filedIssuesFeed">
-          <div class="health-loading"><div class="spinner"></div><span>Loading your filed issues…</span></div>
+      <div class="section-body" id="sb-discussions">
+        <div class="changelog-feed" id="discussionsFeed">
+          <div class="health-loading"><div class="spinner"></div><span>Loading discussions…</span></div>
         </div>
-      </div><!-- /sb-filed-issues -->
+      </div><!-- /sb-discussions -->
     </section>
 
-    </div><!-- /gwTabPanel-filed -->
+    </div><!-- /gwTabPanel-discussions -->
 
     <div class="gw-tab-panel" id="gwTabPanel-access" role="tabpanel" aria-labelledby="gwTabBtn-access" hidden>
       <div class="gw-access-grid">
@@ -1160,6 +1273,43 @@
         <button class="modal-close" onclick="closeGsSystemModal()" aria-label="Close">&times;</button>
       </div>
       <div class="gs-sys-body" id="gsSysModalBody"></div>
+    </div>
+  </div>
+
+  <!-- ── Discussion Detail Modal (read-only fields + comment feed) ── -->
+  <div id="discViewModal" class="modal-overlay">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="discViewTitle"></h3>
+          <p class="modal-site-name" id="discViewMeta"></p>
+        </div>
+        <button class="modal-close" onclick="closeDiscViewModal()" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:14px;">
+        <div id="discViewDesc" class="form-label-hint" style="white-space:pre-wrap;"></div>
+        <div class="epic-comments-section" style="padding:0;">
+          <div class="epic-comments-header">
+            Comments
+            <span class="dev-list-count-badge" id="discViewCommentCount"></span>
+          </div>
+          <div id="discViewCommentsList" class="epic-comments-list">
+            <div class="health-loading"><div class="spinner"></div><span>Loading…</span></div>
+          </div>
+          <div class="epic-comment-compose">
+            <div class="epic-comment-compose-right">
+              <textarea id="discViewCommentInput" class="form-input form-textarea epic-comment-textarea"
+                rows="2" placeholder="Add a comment…"
+                onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter')postDiscViewComment()"></textarea>
+              <div class="epic-comment-compose-foot">
+                <span class="epic-comment-hint">Ctrl+Enter to post</span>
+                <div id="discViewCommentError" class="form-state form-error" style="display:none;"></div>
+                <button type="button" class="btn-modal-submit" onclick="postDiscViewComment()">Post</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

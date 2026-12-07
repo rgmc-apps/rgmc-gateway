@@ -562,6 +562,60 @@ def dev_delete_item(item_id):
         return jsonify({"error": "Failed to delete item"}), 500
 
 
+@developer_bp.post("/api/dev/items/<string:item_id>/promote-discussion")
+def dev_promote_item_to_discussion(item_id):
+    dev_username, err = _require_developer()
+    if err:
+        return jsonify(err[0]), err[1]
+    try:
+        rows = supabase_req("GET", "/dev_items", params={"id": f"eq.{item_id}", "select": "*"})
+    except Exception as exc:
+        current_app.logger.error("dev_promote_item_to_discussion lookup failed: %s", exc)
+        return jsonify({"error": "Failed to fetch item"}), 500
+    if not rows:
+        return jsonify({"error": "Item not found"}), 404
+    item = rows[0]
+    if item.get("discussion_id"):
+        return jsonify({"error": "Already promoted to a discussion"}), 409
+
+    body = request.get_json(silent=True) or {}
+    title = (body.get("title") or "").strip() or item.get("title") or "Untitled"
+    raw_participants = body.get("participants") or []
+    participants = list(dict.fromkeys(p for p in raw_participants if p)) if isinstance(raw_participants, list) else []
+    if item.get("assigned_to") and item["assigned_to"] not in participants:
+        participants.append(item["assigned_to"])
+
+    from services.discussions import add_discussion_comment
+    try:
+        new_discussion = supabase_req("POST", "/discussions", data={
+            "title":              title,
+            "description":        item.get("description"),
+            "status":             "pending",
+            "participants":       participants,
+            "source_dev_item_id": item_id,
+            "created_by":         dev_username,
+        })
+    except Exception as exc:
+        current_app.logger.error("dev_promote_item_to_discussion create failed: %s", exc)
+        return jsonify({"error": "Failed to create discussion"}), 500
+
+    discussion = new_discussion[0] if new_discussion else {}
+    discussion_id = discussion.get("id")
+    if discussion_id:
+        try:
+            supabase_req("PATCH", "/dev_items", data={"discussion_id": discussion_id}, params={"id": f"eq.{item_id}"})
+        except Exception as exc:
+            current_app.logger.error("dev_promote_item_to_discussion link failed: %s", exc)
+        try:
+            item_ref = item.get("dev_item_code") or item_id[:8]
+            add_discussion_comment(discussion_id, dev_username,
+                                    f'Discussion created from dev item {item_ref}, promoted by {dev_username}.')
+        except Exception as exc:
+            current_app.logger.warning("dev_promote_item_to_discussion comment failed: %s", exc)
+
+    return jsonify({"success": True, "discussion_id": discussion_id})
+
+
 @developer_bp.get("/api/dev/items/archive")
 def dev_get_archive():
     _, err = _require_developer()

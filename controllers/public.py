@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from flask import Blueprint, render_template, jsonify, request, redirect, current_app
 
 from config import HEALTH_CHECKS, EMAIL_CONFIG, IT_BOT_TEAMS_APP_ID
-from services.sites import get_sites, system_icon_url
+from services.sites import get_sites, system_icon_url, system_preview_urls
 from services.supabase import supabase_req, resolve_action_names
 from services.epics import build_epic_comment_feed
 from services.common_fix_match import find_matching_common_fix
@@ -124,7 +124,12 @@ def get_helpdesk_subcategories():
                 label = (r.get("system_sub_category") or "").strip() or (r.get("name") or "").strip()
                 if label and label not in seen:
                     seen.add(label)
-                    items.append({"value": label, "label": label, "icon": system_icon_url(r.get("id"), r.get("primary_url"))})
+                    items.append({
+                        "value":    label,
+                        "label":    label,
+                        "icon":     system_icon_url(r.get("id"), r.get("primary_url")),
+                        "previews": system_preview_urls(r.get("id")),
+                    })
         else:
             rows = supabase_req("GET", "/systems", params={
                 "is_visible":          "eq.true",
@@ -132,7 +137,12 @@ def get_helpdesk_subcategories():
                 "order":               "sort_order.asc,name.asc",
                 "select":              "id,name,primary_url",
             })
-            items = [{"value": r["id"], "label": r["name"], "icon": system_icon_url(r.get("id"), r.get("primary_url"))} for r in (rows or [])]
+            items = [{
+                "value":    r["id"],
+                "label":    r["name"],
+                "icon":     system_icon_url(r.get("id"), r.get("primary_url")),
+                "previews": system_preview_urls(r.get("id")),
+            } for r in (rows or [])]
     else:
         rows = supabase_req("GET", "/non_software_items", params={
             "category":   f"eq.{category}",
