@@ -514,7 +514,7 @@ function _ipRenderRow(issue) {
     ? `<span class="badge-imported" title="Imported from ${escHtml(issue.imported_from)}${issue.legacy_ticket_id ? ' — legacy #' + escHtml(issue.legacy_ticket_id) : ''}">Imported</span>`
     : '';
   const ticketRef    = issue.ticket_number
-    ? `<code class="mono-val" style="font-size:11px;">${escHtml(issue.ticket_number)}</code>${importedBadge}<br>`
+    ? `<code class="mono-val mono-val--ticket">${escHtml(issue.ticket_number)}</code>${importedBadge}<br>`
     : importedBadge ? `${importedBadge}<br>` : '';
 
   const isTerminalStatus = ['resolved', 'closed'].includes((issue.status || '').toLowerCase());

@@ -29,18 +29,19 @@
   color: var(--text-secondary);
 }
 
-/* ── Issues page list — compact, denser rows than the default .admin-table,
-   same column set as Admin → Issues so both views read as one system ── */
-#ipIssuesBody .admin-table th {
-  padding: 8px 10px;
-  font-size: 10px;
-}
-#ipIssuesBody .admin-table td {
-  padding: 6px 10px;
-  font-size: 12.5px;
-  line-height: 1.4;
-}
-#ipIssuesBody .admin-table td small { font-size: 11px; }
+/* Secondary meta line under a row's primary identity (company under reporter
+   name, etc). Named size instead of the browser's uncontrolled <small> 0.8em
+   default, which rendered this a touch smaller than intended. */
+.admin-table td small { font-size: 11.5px; }
+
+/* Ticket-number tag: one step down from the row's primary text, same tier as
+   the <small> meta line above it. */
+.mono-val--ticket { font-size: 11.5px; }
+
+/* ── Issues page list — same column set and type scale as Admin → Issues
+   (both views read as one system); only density (padding/width) differs. ── */
+#ipIssuesBody .admin-table td { padding: 6px 10px; line-height: 1.45; }
+#ipIssuesBody .admin-table th { padding: 8px 10px; }
 #ipIssuesBody .admin-table td:nth-child(1),
 #ipIssuesBody .admin-table td:nth-child(2) { max-width: 170px; }
 #ipIssuesBody .admin-table td:nth-child(1) .user-name,
@@ -50,7 +51,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#ipIssuesBody .issue-desc-cell { max-width: 200px; font-size: 12.5px; }
+#ipIssuesBody .issue-desc-cell { max-width: 200px; }
 
 /* NOTE: these two cells must stay plain table-cells (no display:flex/grid on
    the <td> itself) — flexing a <td> drops it out of the table's row-height
@@ -62,9 +63,8 @@
   line-height: 1.8;
 }
 #ipIssuesBody .iss-connected-cell > * { margin: 0 3px 0 0; }
-#ipIssuesBody .date-cell { font-size: 11px; }
 #ipIssuesBody .date-cell .iss-age-pill { display: inline-block; margin-top: 3px; }
-#ipIssuesBody .iss-age-pill { padding: 1px 7px; font-size: 10px; }
+#ipIssuesBody .iss-age-pill { padding: 1px 7px; font-size: 11px; }
 
 .issue-description-box {
   background: var(--bg-card);

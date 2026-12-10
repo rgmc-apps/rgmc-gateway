@@ -2906,7 +2906,7 @@ function renderIssueRow(issue) {
     ? `<span class="badge-imported" title="Imported from ${escHtml(issue.imported_from)}${issue.legacy_ticket_id ? ' — legacy #' + escHtml(issue.legacy_ticket_id) : ''}">Imported</span>`
     : '';
   const ticketRef     = issue.ticket_number
-    ? `<code class="mono-val" style="font-size:11px;">${escHtml(issue.ticket_number)}</code>${newBadge}${importedBadge}<br>`
+    ? `<code class="mono-val mono-val--ticket">${escHtml(issue.ticket_number)}</code>${newBadge}${importedBadge}<br>`
     : (newBadge || importedBadge) ? `${newBadge}${importedBadge}<br>` : '';
   const devBadge      = issue.dev_item_id  ? '<span class="badge-dev"   title="Linked to dev item">Dev Item</span>' : '';
   const taskBadge     = issue.task_id      ? '<span class="badge-task"  title="Linked to task">Task</span>'         : '';
