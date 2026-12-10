@@ -911,7 +911,7 @@
         <div class="form-group form-group-full">
           <label class="form-label" for="euNewPassword">New Password <span class="form-label-hint">(leave blank to keep current — user will be notified by email)</span></label>
           <div style="display:flex;gap:8px;align-items:center;">
-            <input class="form-input" type="text" id="euNewPassword" autocomplete="new-password" placeholder="Leave blank to keep unchanged" style="font-family:monospace;letter-spacing:.04em;">
+            <input class="form-input" type="text" id="euNewPassword" autocomplete="off" placeholder="Leave blank to keep unchanged" style="font-family:monospace;letter-spacing:.04em;">
             <button type="button" onclick="generateUserPassword()" style="flex-shrink:0;padding:0 14px;height:38px;background:var(--accent);color:var(--accent-fg,#0d0a06);border:none;border-radius:6px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">Generate</button>
           </div>
         </div>
@@ -2123,7 +2123,7 @@
         <div class="form-group form-group-full">
           <label class="form-label" for="auPassword">Password <span class="form-label-hint">(optional — set initial password for the user)</span></label>
           <div style="display:flex;gap:8px;align-items:center;">
-            <input class="form-input" type="text" id="auPassword" autocomplete="new-password" placeholder="Leave blank to set later" style="font-family:monospace;letter-spacing:.04em;">
+            <input class="form-input" type="text" id="auPassword" autocomplete="off" placeholder="Leave blank to set later" style="font-family:monospace;letter-spacing:.04em;">
             <button type="button" onclick="generateAddUserPassword()" style="flex-shrink:0;padding:0 14px;height:38px;background:var(--accent);color:var(--accent-fg,#0d0a06);border:none;border-radius:6px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">Generate</button>
           </div>
         </div>

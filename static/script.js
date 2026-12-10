@@ -657,6 +657,46 @@ function _dashBadgeHtml(color, label) {
 const _DASH_PAGE_SIZE = 10;
 const _dashPageState  = {}; // key -> { page, filter, allItems, items, kind, hrefFn, rowFn, bodyId, pagingId, colspan, emptyMsg, doneStatuses }
 
+/* ── My Dashboard — empty states (what's missing, why, how to get started) ── */
+const _DASH_EMPTY_ICON_TASK  = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m9 16 2 2 4-4"/></svg>`;
+const _DASH_EMPTY_ICON_DEV   = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>`;
+const _DASH_EMPTY_ICON_ISSUE = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
+
+const _DASH_EMPTY_CONFIG = {
+  teamtasks:      { icon: _DASH_EMPTY_ICON_TASK,  text: 'No team tasks assigned to or created by you yet.',   cta: { label: 'Open Workspace',   href: '/workspace' } },
+  admintasks:     { icon: _DASH_EMPTY_ICON_TASK,  text: 'No admin tasks assigned to or created by you yet.',  cta: { label: 'Open Tasks Board', href: '/tasks' } },
+  devitems:       { icon: _DASH_EMPTY_ICON_DEV,   text: 'No dev items assigned to or created by you yet.',    cta: { label: 'Open Dev Board',   href: '/developer' } },
+  issuesassigned: { icon: _DASH_EMPTY_ICON_ISSUE, text: 'No issues are currently assigned to you.',            cta: null },
+  filedissues:    { icon: _DASH_EMPTY_ICON_ISSUE, text: "You haven't filed any issues yet.",                   cta: { label: 'Report an issue',  href: '/general-helpdesk' } },
+};
+
+function _dashShowAll(key) {
+  _dashSetStatusFilter(key, 'all');
+  const sel = document.querySelector(`select[onchange*="_dashSetStatusFilter('${key}'"]`);
+  if (sel) sel.value = 'all';
+}
+
+function _dashEmptyRowHtml(key, colspan) {
+  const st  = _dashPageState[key];
+  const cfg = _DASH_EMPTY_CONFIG[key] || {};
+  // Items exist but the "Open / In Progress" filter hid all of them — a
+  // different message than "you have none of these at all".
+  const filteredOut = st.filter !== 'all' && st.allItems.length > 0;
+  const text = filteredOut
+    ? `All caught up — ${st.allItems.length} completed item${st.allItems.length === 1 ? '' : 's'} hidden by the current filter.`
+    : (cfg.text || st.emptyMsg);
+  const cta = filteredOut
+    ? `<button class="st-empty-request" onclick="_dashShowAll('${key}')">Show all</button>`
+    : (cfg.cta ? `<a class="st-empty-request" href="${cfg.cta.href}" style="text-decoration:none;">${escapeHtml(cfg.cta.label)}</a>` : '');
+  return `<tr class="st-empty-row"><td colspan="${colspan}" class="st-empty-cell">
+    <div class="st-empty-inner">
+      ${cfg.icon || ''}
+      <span>${escapeHtml(text)}</span>
+      ${cta}
+    </div>
+  </td></tr>`;
+}
+
 function _dashTrHtml(key, id, cells) {
   return `<tr onclick="_dashQuickView('${key}','${escapeHtml(String(id))}')" style="cursor:pointer;">${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
 }
@@ -713,7 +753,7 @@ function _dashRenderPage(key) {
     const pageItems = st.items.slice(start, end);
     body.innerHTML = pageItems.length
       ? pageItems.map(st.rowFn).join('')
-      : `<tr><td colspan="${st.colspan}" class="dash-cat-empty">${escapeHtml(st.emptyMsg)}</td></tr>`;
+      : _dashEmptyRowHtml(key, st.colspan);
   }
   const pagingEl = document.getElementById(st.pagingId);
   if (pagingEl) pagingEl.innerHTML = total > _DASH_PAGE_SIZE ? _dashPaginationHtml(key, total, start, end, pages, st.page) : '';
@@ -2253,7 +2293,6 @@ function _applySectionStates() {
 /* ── Portal Tabs ── */
 
 const _GW_TABS = ['dashboard', 'systems', 'health', 'changes', 'access'];
-const _GW_TAB_KEY = 'rgmc-portal-tab';
 
 function switchPortalTab(name) {
   if (!_GW_TABS.includes(name)) return;
@@ -2267,15 +2306,10 @@ function switchPortalTab(name) {
       btn.setAttribute('aria-selected', String(active));
     }
   });
-  localStorage.setItem(_GW_TAB_KEY, name);
 }
 
 /* ── Init ── */
 document.addEventListener('DOMContentLoaded', () => {
-  // Restore last active portal tab
-  const savedTab = localStorage.getItem(_GW_TAB_KEY);
-  if (savedTab && savedTab !== 'dashboard') switchPortalTab(savedTab);
-
   // Check for existing session — shows gate or restores portal
   initGate();
 
