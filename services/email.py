@@ -1648,6 +1648,72 @@ def send_epic_item_done_email(epic: dict, item: dict, completed_by_name: str) ->
     return _smtp_send(msg, [reporter_email])
 
 
+def send_epic_approval_decision_email(epic: dict, decision: str, remarks: str | None, decided_by_name: str) -> bool:
+    """Notifies the epic's reporter once an admin/management member approves
+    or rejects it. `decision` is 'approved' or 'rejected'."""
+    reporter_email = (epic.get("reporter_email") or "").strip()
+    if not reporter_email:
+        return False
+
+    from_addr     = EMAIL_CONFIG["sender_email"] or EMAIL_CONFIG["smtp_user"]
+    it_email      = EMAIL_CONFIG["developer_email"] or from_addr
+    reporter_name = epic.get("reporter_name") or "there"
+    epic_name     = epic.get("epic_name", "")
+    epic_id       = epic.get("epic_id", "")
+    is_approved   = decision == "approved"
+    accent        = "#15803d" if is_approved else "#D85858"
+    label         = "Approved" if is_approved else "Not Approved"
+    box_bg        = "#f0fdf4" if is_approved else "rgba(216,88,88,0.08)"
+    box_border    = "rgba(21,128,61,.18)" if is_approved else "rgba(216,88,88,.3)"
+    verb          = "approved, and work can begin" if is_approved else "not approved at this time"
+
+    def _he(s): return str(s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    remarks_html = f"""
+      <div style="margin-top:14px;">
+        <p style="margin:0 0 6px;font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em;">Remarks</p>
+        <p style="margin:0;font-size:14px;color:#374151;line-height:1.6;white-space:pre-wrap;">{_he(remarks)}</p>
+      </div>""" if remarks else ""
+
+    html = f"""<!DOCTYPE html>
+<html>
+<body style="font-family:Arial,sans-serif;color:#1e293b;margin:0;padding:0;background:#f8fafc;">
+  <div style="max-width:600px;margin:32px auto;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,.12);">
+    <div style="background:linear-gradient(135deg,#1a120a 0%,#0f0d08 100%);padding:28px 32px;border-bottom:3px solid {accent};">
+      <h2 style="margin:0;font-size:22px;color:#fff;">Epic {label}</h2>
+      <p style="margin:6px 0 0;color:rgba(255,255,255,.65);font-size:14px;">{_he(epic_name)}</p>
+    </div>
+    <div style="padding:28px 32px;">
+      <p style="margin:0 0 16px;font-size:15px;">Hello <strong>{_he(reporter_name)}</strong>,</p>
+      <p style="margin:0 0 24px;font-size:15px;line-height:1.7;color:#374151;">
+        <strong>{_he(decided_by_name)}</strong> reviewed the epic you reported, <strong>{_he(epic_name)}</strong>,
+        and it was {verb}.
+      </p>
+
+      <div style="background:{box_bg};border:1px solid {box_border};border-left:4px solid {accent};border-radius:0 6px 6px 0;padding:16px 20px;">
+        <p style="margin:0;font-size:15px;font-weight:600;color:#1e293b;">{label}</p>
+        {remarks_html}
+      </div>
+
+      <p style="margin:24px 0 0;font-size:13px;color:#64748b;line-height:1.7;">
+        You can track this epic, or reach the IT team, at
+        <a href="mailto:{_he(it_email)}" style="color:#C4972A;text-decoration:none;font-weight:600;">{_he(it_email)}</a>.
+      </p>
+      {_epic_btn_html(epic_id)}
+    </div>
+    <div style="background:#f1f5f9;padding:14px 32px;font-size:12px;color:#94a3b8;">RGMC Group &mdash; Internal Systems Portal</div>
+  </div>
+</body>
+</html>"""
+
+    msg            = MIMEMultipart("alternative")
+    msg["Subject"] = f"Epic {label} — {epic_name}"
+    msg["From"]    = from_addr
+    msg["To"]      = reporter_email
+    msg.attach(MIMEText(html, "html"))
+    return _smtp_send(msg, [reporter_email])
+
+
 def send_issue_promoted_to_dev_email(issue: dict, dev_item: dict, assignee_name: str, promoted_by_name: str) -> bool:
     developer_email = EMAIL_CONFIG["developer_email"]
     if not developer_email:

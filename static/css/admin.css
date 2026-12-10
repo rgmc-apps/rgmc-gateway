@@ -496,7 +496,19 @@
   font-weight: 600;
 }
 
-/* ── Empty / loading / error states ── */
+/* ── Empty / loading / error states ──
+   Every tab's data loader swaps this wrap's content wholesale (loading →
+   table, loading → empty, filtered re-render, etc.) via innerHTML, which is
+   a brand-new DOM node each time — so a plain CSS entrance animation on the
+   wrap's direct child replays automatically on every swap, no JS needed.
+   Kept short and opacity-only since search/filter inputs can retrigger this
+   on every keystroke; anything slower or with movement would feel laggy. */
+@keyframes adminContentIn { from { opacity: 0; } to { opacity: 1; } }
+.admin-table-wrap > * { animation: adminContentIn 0.18s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .admin-table-wrap > * { animation: none; }
+}
+
 .admin-loading {
   display: flex;
   align-items: center;

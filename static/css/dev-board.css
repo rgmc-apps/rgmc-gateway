@@ -665,6 +665,78 @@
   background: rgba(99,102,241,0.15);
   color: #a5b4fc;
 }
+.epic-section-badge--pending {
+  background: rgba(168,85,247,0.18);
+  color: #c084fc;
+}
+.epic-section--pending .epic-section-header { border-bottom-color: rgba(168,85,247,0.3); }
+
+/* ── Epic approval actions (card quick-action + detail page banner) ── */
+.epic-card-approval-actions {
+  display: flex;
+  gap: 8px;
+}
+.btn-epic-approve,
+.btn-epic-disapprove {
+  flex: 1;
+  font-family: inherit;
+  font-weight: 600;
+  border-radius: var(--radius-sm, 6px);
+  cursor: pointer;
+  transition: filter 0.12s, opacity 0.12s;
+}
+.btn-epic-approve {
+  background: rgba(34,197,94,0.18);
+  color: #4ade80;
+  border: 1px solid rgba(34,197,94,0.35);
+}
+.btn-epic-disapprove {
+  background: rgba(239,68,68,0.12);
+  color: #f87171;
+  border: 1px solid rgba(239,68,68,0.3);
+}
+.btn-epic-approve:hover,
+.btn-epic-disapprove:hover { filter: brightness(1.15); }
+.btn-epic-approve--sm,
+.btn-epic-disapprove--sm { font-size: 11px; padding: 5px 8px; }
+
+.epic-approval-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+  padding: 12px 14px;
+  background: rgba(168,85,247,0.08);
+  border: 1px solid rgba(168,85,247,0.3);
+  border-radius: var(--radius-sm, 6px);
+}
+.epic-approval-banner-text {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.epic-approval-banner-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.epic-approval-banner-actions .btn-epic-approve,
+.epic-approval-banner-actions .btn-epic-disapprove { padding: 8px 16px; font-size: 13px; }
+
+.epic-approval-decision {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 10px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.epic-approval-decision-remarks {
+  font-style: italic;
+  color: var(--text-secondary);
+}
 
 .epic-grid {
   display: grid;
@@ -899,11 +971,13 @@
   border-radius: 100px;
   text-transform: uppercase;
 }
+.es-for-approval { background: rgba(168,85,247,0.18); color: #c084fc; }
 .es-planning  { background: rgba(99,102,241,0.18); color: #a5b4fc; }
 .es-active    { background: rgba(34,197,94,0.18);  color: #4ade80; }
 .es-on-hold   { background: rgba(245,158,11,0.18); color: #fbbf24; }
 .es-done      { background: rgba(148,163,184,0.14); color: #94a3b8; }
 .es-cancelled { background: rgba(239,68,68,0.15);  color: #f87171; }
+.es-rejected  { background: rgba(190,18,60,0.2);   color: #fb7185; }
 
 .epic-status-btn {
   display: inline-flex;
@@ -1115,6 +1189,9 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 14px;
+}
+.epic-form-meta-row--single {
+  grid-template-columns: 1fr;
 }
 .epic-form-meta-row .form-group {
   margin: 0;
@@ -1453,6 +1530,7 @@
   overflow-x: hidden;
   min-height: 0;
   padding-bottom: 24px;
+  gap: 16px;
 }
 
 /* 4. Keep the items list column self-contained (scroll within column). */

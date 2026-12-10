@@ -2,9 +2,9 @@ from datetime import datetime, timezone, timedelta
 from flask import Blueprint, request, jsonify, render_template, current_app
 
 from services.supabase import supabase_req, resolve_action_names
-from services.guards import _require_developer
+from services.guards import _require_developer, _require_admin
 from services.sites import _invalidate_sites_cache, ping_system_by_id, SystemNotFoundError
-from services.email import send_issue_resolved_email, send_epic_item_created_email, send_epic_item_done_email
+from services.email import send_issue_resolved_email, send_epic_item_created_email, send_epic_item_done_email, send_epic_approval_decision_email
 from services.epics import build_epic_comment_feed, add_epic_participant
 from services.dev_performance import build_dev_performance_report
 from services import github as github_service
@@ -890,15 +890,16 @@ def dev_create_epic():
     system_ids = [s for s in raw_ids if s] if isinstance(raw_ids, list) else []
     raw_participants = data.get("participants") or []
     participants = list(dict.fromkeys(p for p in raw_participants if p)) if isinstance(raw_participants, list) else []
-    epic_status = (data.get("epic_status") or "planning").strip()
-    if epic_status not in ("planning", "active", "on_hold", "done", "cancelled"):
-        epic_status = "planning"
+    # Every newly-created epic starts in the approval queue regardless of what
+    # the client sends — the only way out of "for_approval" is the dedicated
+    # approve/disapprove endpoints below, so this can't be bypassed by posting
+    # a different epic_status at creation time.
     payload = {
         "epic_name":        name,
         "epic_description": (data.get("epic_description") or "").strip() or None,
         "system_ids":       system_ids or None,
         "participants":     participants,
-        "epic_status":      epic_status,
+        "epic_status":      "for_approval",
         "is_active":        bool(data.get("is_active", True)),
         "reporter_name":    (data.get("reporter_name") or "").strip() or None,
         "reporter_email":   (data.get("reporter_email") or "").strip() or None,
@@ -907,10 +908,17 @@ def dev_create_epic():
     }
     try:
         rows = supabase_req("POST", "/epics", data=payload)
-        return jsonify(rows[0] if rows else {}), 201
     except Exception as exc:
         current_app.logger.error("dev_create_epic failed: %s", exc)
         return jsonify({"error": "Failed to create epic"}), 500
+
+    if rows:
+        try:
+            from services.it_bot import notify_epic_approval_requested
+            notify_epic_approval_requested(rows[0])
+        except Exception as exc:
+            current_app.logger.warning("dev_create_epic bot notify failed: %s", exc)
+    return jsonify(rows[0] if rows else {}), 201
 
 
 @developer_bp.route("/api/dev/epics/<string:epic_id>", methods=["PATCH"])
@@ -928,8 +936,19 @@ def dev_update_epic(epic_id):
     if "participants" in patch:
         raw = patch["participants"] or []
         patch["participants"] = list(dict.fromkeys(p for p in raw if p)) if isinstance(raw, list) else []
-    if "epic_status" in patch and patch["epic_status"] not in ("planning", "active", "on_hold", "done", "cancelled"):
-        return jsonify({"error": "Invalid epic_status"}), 400
+    if "epic_status" in patch:
+        if patch["epic_status"] not in ("planning", "active", "on_hold", "done", "cancelled"):
+            return jsonify({"error": "Invalid epic_status"}), 400
+        # An epic awaiting approval can only leave that state through the
+        # dedicated approve/disapprove endpoints — otherwise this free-form
+        # PATCH would let anyone skip the approval gate entirely.
+        try:
+            current = supabase_req("GET", "/epics", params={"epic_id": f"eq.{epic_id}", "select": "epic_status"})
+        except Exception as exc:
+            current_app.logger.error("dev_update_epic status check failed: %s", exc)
+            return jsonify({"error": "Failed to verify epic status"}), 500
+        if current and current[0].get("epic_status") == "for_approval":
+            return jsonify({"error": "This epic is awaiting approval — use Approve/Disapprove instead"}), 409
     if not patch:
         return jsonify({"error": "No valid fields to update"}), 400
     patch["date_modified"] = datetime.now(timezone.utc).isoformat()
@@ -941,6 +960,69 @@ def dev_update_epic(epic_id):
     except Exception as exc:
         current_app.logger.error("dev_update_epic failed: %s", exc)
         return jsonify({"error": "Failed to update epic"}), 500
+
+
+def _decide_epic_approval(epic_id: str, admin_username: str, new_status: str, decision: str):
+    """Shared approve/disapprove logic — admin/management only (enforced by
+    the two routes below), remarks optional, one email + one bot ping either way."""
+    try:
+        rows = supabase_req("GET", "/epics", params={"epic_id": f"eq.{epic_id}", "select": "*"})
+    except Exception as exc:
+        current_app.logger.error("epic approval fetch failed: %s", exc)
+        return jsonify({"error": "Failed to fetch epic"}), 500
+    if not rows:
+        return jsonify({"error": "Epic not found"}), 404
+
+    epic = rows[0]
+    if epic.get("epic_status") != "for_approval":
+        return jsonify({"error": f"Epic is already {epic.get('epic_status')}"}), 409
+
+    body    = request.get_json(silent=True) or {}
+    remarks = (body.get("remarks") or "").strip() or None
+
+    patch = {
+        "epic_status":           new_status,
+        "approval_remarks":      remarks,
+        "approved_by":           admin_username,
+        "approval_processed_at": datetime.now(timezone.utc).isoformat(),
+        "date_modified":         datetime.now(timezone.utc).isoformat(),
+    }
+    try:
+        updated = supabase_req("PATCH", "/epics", data=patch, params={"epic_id": f"eq.{epic_id}"})
+    except Exception as exc:
+        current_app.logger.error("epic approval decision failed: %s", exc)
+        return jsonify({"error": "Failed to update epic"}), 500
+
+    decided_by_name = _display_name_for(admin_username)
+    merged = {**epic, **patch}
+
+    try:
+        send_epic_approval_decision_email(merged, decision, remarks, decided_by_name)
+    except Exception as exc:
+        current_app.logger.warning("epic approval email failed: %s", exc)
+    try:
+        from services.it_bot import notify_epic_approval_decided
+        notify_epic_approval_decided(merged, decision, remarks, decided_by_name)
+    except Exception as exc:
+        current_app.logger.warning("epic approval bot notify failed: %s", exc)
+
+    return jsonify(updated[0] if updated else merged)
+
+
+@developer_bp.post("/api/dev/epics/<string:epic_id>/approve")
+def dev_approve_epic(epic_id):
+    admin_username, err = _require_admin()
+    if err:
+        return jsonify(err[0]), err[1]
+    return _decide_epic_approval(epic_id, admin_username, "active", "approved")
+
+
+@developer_bp.post("/api/dev/epics/<string:epic_id>/disapprove")
+def dev_disapprove_epic(epic_id):
+    admin_username, err = _require_admin()
+    if err:
+        return jsonify(err[0]), err[1]
+    return _decide_epic_approval(epic_id, admin_username, "rejected", "rejected")
 
 
 @developer_bp.delete("/api/dev/epics/<string:epic_id>")

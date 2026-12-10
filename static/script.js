@@ -640,7 +640,15 @@ function _dashFmtDate(iso) {
   return d.toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-const _MW_TASK_STATUS_COLOR = { open: '#6b7280', ongoing: '#f59e0b', done: '#22c55e' };
+let _mwTeamStatusMap  = {}; // slug -> {label, color}, from /api/user/task-statuses
+let _mwAdminStatusMap = {}; // slug -> {label, color}, from /api/admin/task-statuses
+
+function _mwStatusLabel(map, slug) {
+  return map[slug]?.label || String(slug).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
+function _mwStatusColor(map, slug) {
+  return map[slug]?.color || '#6b7280';
+}
 
 function _dashBadgeHtml(color, label) {
   return `<span class="cl-type-badge" style="background:${color}1f;color:${color};border:1px solid ${color}3d;">${escapeHtml(label)}</span>`;
@@ -758,18 +766,19 @@ function _dashQvContent(kind, item) {
       title: item.title || 'Untitled task',
       meta:  item.task_code || '',
       rows: [
-        _dashQvRow('Status', _dashBadgeHtml(_MW_TASK_STATUS_COLOR[slug] || '#6b7280', slug)),
+        _dashQvRow('Status', _dashBadgeHtml(_mwStatusColor(_mwTeamStatusMap, slug), _mwStatusLabel(_mwTeamStatusMap, slug))),
         item.due_date ? _dashQvRow('Due', escapeHtml(_mwFormatDate(item.due_date))) : '',
         item.description ? _dashQvRow('Description', escapeHtml(_clStripHtml(item.description))) : '',
       ].join(''),
     };
   }
   if (kind === 'admintask') {
+    const slug = item.status || 'open';
     return {
       title: item.task_name || 'Untitled task',
       meta:  '',
       rows: [
-        _dashQvRow('Status', _dashBadgeHtml('#6b7280', item.status || 'open')),
+        _dashQvRow('Status', _dashBadgeHtml(_mwStatusColor(_mwAdminStatusMap, slug), _mwStatusLabel(_mwAdminStatusMap, slug))),
         item.description ? _dashQvRow('Description', escapeHtml(_clStripHtml(item.description))) : '',
       ].join(''),
     };
@@ -836,12 +845,14 @@ async function loadDashboard(session) {
   if (devSection)   devSection.style.display   = showDev   ? '' : 'none';
   if (adminSection) adminSection.style.display = showAdmin ? '' : 'none';
 
-  const [tasksRes, devRes, adminTasksRes, myIssuesRes, filedIssuesRes] = await Promise.allSettled([
+  const [tasksRes, devRes, adminTasksRes, myIssuesRes, filedIssuesRes, teamStatusesRes, adminStatusesRes] = await Promise.allSettled([
     fetch('/api/user/tasks?scope=involved', { headers }),
     showDev   ? fetch('/api/dev/items', { headers }) : Promise.resolve(null),
     showAdmin ? fetch('/api/tasks', { headers })     : Promise.resolve(null),
     fetch('/api/user/issues/mine', { headers }),
     fetch('/api/user/issues/filed', { headers }),
+    fetch('/api/user/task-statuses', { headers }),
+    showAdmin ? fetch('/api/admin/task-statuses', { headers }) : Promise.resolve(null),
   ]);
 
   const tasks = tasksRes.status === 'fulfilled' && tasksRes.value?.ok
@@ -854,6 +865,12 @@ async function loadDashboard(session) {
     ? await myIssuesRes.value.json().catch(() => []) : [];
   const filedIssues = filedIssuesRes.status === 'fulfilled' && filedIssuesRes.value?.ok
     ? await filedIssuesRes.value.json().catch(() => []) : [];
+  const teamStatuses = (teamStatusesRes.status === 'fulfilled' && teamStatusesRes.value?.ok)
+    ? await teamStatusesRes.value.json().catch(() => []) : [];
+  const adminStatuses = (adminStatusesRes.status === 'fulfilled' && adminStatusesRes.value?.ok)
+    ? await adminStatusesRes.value.json().catch(() => []) : [];
+  _mwTeamStatusMap  = Object.fromEntries((Array.isArray(teamStatuses)  ? teamStatuses  : []).map(s => [s.slug, s]));
+  _mwAdminStatusMap = Object.fromEntries((Array.isArray(adminStatuses) ? adminStatuses : []).map(s => [s.slug, s]));
 
   const devItems = Array.isArray(devItemsAll)
     ? devItemsAll.filter(d => d.assigned_to === session.username || d.created_by === session.username)
@@ -872,11 +889,12 @@ async function loadDashboard(session) {
     emptyMsg: 'No team tasks assigned to or created by you.',
     rowFn: t => {
       const slug  = t.status || 'open';
-      const color = _MW_TASK_STATUS_COLOR[slug] || '#6b7280';
+      const color = _mwStatusColor(_mwTeamStatusMap, slug);
+      const label = _mwStatusLabel(_mwTeamStatusMap, slug);
       return _dashTrHtml('teamtasks', t.id, [
         t.task_code ? escapeHtml(t.task_code) : '—',
         escapeHtml((t.title || 'Untitled').slice(0, 96)),
-        _dashBadgeHtml(color, slug),
+        _dashBadgeHtml(color, label),
         t.due_date ? escapeHtml(_mwFormatDate(t.due_date)) : '—',
       ]);
     },
@@ -888,10 +906,13 @@ async function loadDashboard(session) {
       colspan: 2, items: adminTasks, kind: 'admintask', doneStatuses: ['done', 'closed'],
       hrefFn: t => `/tasks?task=${encodeURIComponent(t.id)}`,
       emptyMsg: 'No admin tasks assigned to or created by you.',
-      rowFn: t => _dashTrHtml('admintasks', t.id, [
-        escapeHtml((t.task_name || 'Untitled').slice(0, 96)),
-        _dashBadgeHtml('#6b7280', t.status || 'open'),
-      ]),
+      rowFn: t => {
+        const slug = t.status || 'open';
+        return _dashTrHtml('admintasks', t.id, [
+          escapeHtml((t.task_name || 'Untitled').slice(0, 96)),
+          _dashBadgeHtml(_mwStatusColor(_mwAdminStatusMap, slug), _mwStatusLabel(_mwAdminStatusMap, slug)),
+        ]);
+      },
     });
   }
 
@@ -1567,12 +1588,21 @@ function filterSystems(approvedSystems) {
   });
 }
 
+function _gateStepTransition(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove('gate-step-anim');
+  void el.offsetWidth; // restart the animation even if it was just played
+  el.classList.add('gate-step-anim');
+}
+
 function showGateLogin() {
   hide('gateOptions');
   show('gateLogin');
   show('gateLoginActions');
   hide('gateLoading');
   hide('gateError');
+  _gateStepTransition('gateLogin');
   const input = document.getElementById('gateUsername');
   if (input) { input.value = ''; input.focus(); }
 }
@@ -1580,6 +1610,7 @@ function showGateLogin() {
 function showGateOptions() {
   hide('gateLogin');
   show('gateOptions');
+  _gateStepTransition('gateOptions');
 }
 
 function toggleGatePassword() {
@@ -1588,12 +1619,22 @@ function toggleGatePassword() {
   inp.type = inp.type === 'password' ? 'text' : 'password';
 }
 
+function _gateShowError(msg) {
+  document.getElementById('gateError').textContent = msg;
+  show('gateError');
+  const input = document.getElementById('gateUsername');
+  if (input) {
+    input.classList.remove('input-shake');
+    void input.offsetWidth; // restart the animation even if it was just played
+    input.classList.add('input-shake');
+  }
+}
+
 async function signIn() {
   const username = (document.getElementById('gateUsername')?.value || '').trim();
   const password = (document.getElementById('gatePassword')?.value || '').trim();
   if (!username) {
-    document.getElementById('gateError').textContent = 'Please enter your username or email.';
-    show('gateError');
+    _gateShowError('Please enter your username or email.');
     return;
   }
 
@@ -1638,15 +1679,12 @@ async function signIn() {
     } else {
       hide('gateLoading');
       show('gateLoginActions');
-      document.getElementById('gateError').textContent =
-        data.error || 'Username not found. Please request access.';
-      show('gateError');
+      _gateShowError(data.error || 'Username not found. Please request access.');
     }
   } catch {
     hide('gateLoading');
     show('gateLoginActions');
-    document.getElementById('gateError').textContent = 'Network error — please try again.';
-    show('gateError');
+    _gateShowError('Network error — please try again.');
   }
 }
 

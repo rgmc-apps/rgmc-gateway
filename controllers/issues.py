@@ -993,7 +993,7 @@ def admin_promote_issue_to_epic(issue_id):
     epic_data = {
         "epic_name":        epic_name,
         "epic_description": epic_desc,
-        "epic_status":      "planning",
+        "epic_status":      "for_approval",
         "is_active":        True,
         "assignee_name":    assignee_name,
         "assignee_email":   sync_info.get("email") or None,
@@ -1055,9 +1055,10 @@ def admin_promote_issue_to_epic(issue_id):
 
         # Bot notification (fire-and-forget)
         try:
-            from services.it_bot import notify_issue_promoted_to_epic
+            from services.it_bot import notify_issue_promoted_to_epic, notify_epic_approval_requested
             updated_issue = {**issue, **issue_patch}
             notify_issue_promoted_to_epic(updated_issue, new_epic[0])
+            notify_epic_approval_requested(new_epic[0])
         except Exception as exc:
             current_app.logger.warning("promote-epic bot notify failed: %s", exc)
 

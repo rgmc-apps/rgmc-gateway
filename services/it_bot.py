@@ -217,6 +217,44 @@ def notify_outage_detected(outage: dict, issue_count: int = 2) -> None:
         logger.warning("IT bot notify_outage_detected failed: %s", exc)
 
 
+def notify_epic_approval_requested(epic: dict) -> None:
+    """POST epic-approvals.requested event to the IT bot — lets admins/management
+    subscribed to the 'epic-approvals' code get pinged that a new epic is
+    waiting on their decision. Fire-and-forget — never raises."""
+    if not _ready():
+        return
+    try:
+        requests.post(
+            f"{IT_BOT_URL.rstrip('/')}/api/notify/epic-approvals",
+            headers=_headers(),
+            json={"event": "epic-approvals.requested", "epic": epic},
+            timeout=5,
+        )
+    except Exception as exc:
+        logger.warning("IT bot notify_epic_approval_requested failed: %s", exc)
+
+
+def notify_epic_approval_decided(epic: dict, decision: str, remarks: str | None, decided_by: str) -> None:
+    """POST epic-approvals.decided event to the IT bot. Fire-and-forget — never raises."""
+    if not _ready():
+        return
+    try:
+        requests.post(
+            f"{IT_BOT_URL.rstrip('/')}/api/notify/epic-approvals",
+            headers=_headers(),
+            json={
+                "event":      "epic-approvals.decided",
+                "epic":       epic,
+                "decision":   decision,
+                "remarks":    remarks,
+                "decided_by": decided_by,
+            },
+            timeout=5,
+        )
+    except Exception as exc:
+        logger.warning("IT bot notify_epic_approval_decided failed: %s", exc)
+
+
 def build_changes(before: dict, patch: dict) -> dict:
     """Return a TicketChanges dict comparing before-state to patch fields."""
     changes = {}

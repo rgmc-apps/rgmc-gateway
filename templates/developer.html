@@ -366,11 +366,13 @@
         </div>
         <select id="epicStatusFilter" class="dev-list-select" onchange="renderEpicsView()">
           <option value="">All Statuses</option>
+          <option value="for_approval">For Approval</option>
           <option value="planning">Planning</option>
           <option value="active">Active</option>
           <option value="on_hold">On Hold</option>
           <option value="done">Done</option>
           <option value="cancelled">Cancelled</option>
+          <option value="rejected">Rejected</option>
         </select>
         <span class="dev-list-count-badge" id="epicCount"></span>
         <div class="epic-layout-toggle" title="Switch view layout">
@@ -387,6 +389,15 @@
         </button>
       </div>
       <div id="epicSectionsWrap">
+        <!-- For Approval — admins/management review queue, shown first since it's actionable -->
+        <div class="epic-section epic-section--pending" id="epicForApprovalSection" style="display:none;">
+          <div class="epic-section-header">
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 7 12 12 15 15"/></svg>
+            <span class="epic-section-title">For Approval</span>
+            <span class="epic-section-badge epic-section-badge--pending" id="epicForApprovalCount">0</span>
+          </div>
+          <div class="epic-grid" id="epicForApprovalGrid"></div>
+        </div>
         <!-- Active Epics -->
         <div class="epic-section" id="epicActiveSection" style="display:none;">
           <div class="epic-section-header">
@@ -500,6 +511,16 @@
           </span>
         </div>
         <div id="epicPageDesc" class="epic-page-desc" style="display:none;"></div>
+        <div id="epicApprovalBanner" class="epic-approval-banner" style="display:none;">
+          <div class="epic-approval-banner-text">
+            <strong>Awaiting approval</strong> &mdash; this epic needs an admin or management sign-off before work can begin.
+          </div>
+          <div class="epic-approval-banner-actions">
+            <button type="button" class="btn-epic-disapprove" onclick="disapproveEpic()">Disapprove</button>
+            <button type="button" class="btn-epic-approve" onclick="approveEpic()">Approve</button>
+          </div>
+        </div>
+        <div id="epicApprovalDecision" class="epic-approval-decision" style="display:none;"></div>
         <div class="epic-page-meta-row">
           <span id="epicPageDate" class="epic-meta-item"></span>
           <div id="epicPageSystems" class="epic-page-systems"></div>
@@ -1254,8 +1275,8 @@
               <input class="form-input epic-name-input" type="text" id="epicName" placeholder="Name this epic…">
             </div>
             <!-- Status + Active on one row -->
-            <div class="epic-form-meta-row">
-              <div class="form-group">
+            <div class="epic-form-meta-row" id="epicFormMetaRow">
+              <div class="form-group" id="epicStatusGroup">
                 <label class="form-label" for="epicStatus">Status</label>
                 <select class="form-input" id="epicStatus">
                   <option value="planning">Planning</option>
@@ -1326,15 +1347,15 @@
                   <input class="form-input" type="email" id="epicAssigneeEmail" placeholder="lead@rgmcgroup.com">
                 </div>
               </div>
-              <div class="form-group">
-                <label class="form-label">Participants <span class="form-label-hint">(optional — auto-added when a dev item under this epic is assigned to someone)</span></label>
-                <div class="sys-multi-wrap" id="epicParticipantsWrap">
-                  <button type="button" class="form-input sys-multi-trigger" id="epicParticipantsTrigger" onclick="toggleEpicParticipantsDropdown()">
-                    <span id="epicParticipantsLabel" class="sys-multi-label-text is-placeholder">— None —</span>
-                    <svg class="sys-multi-chevron" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                  </button>
-                  <div class="sys-multi-dropdown" id="epicParticipantsDropdown"></div>
-                </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Participants <span class="form-label-hint">(optional — auto-added when a dev item under this epic is assigned to someone)</span></label>
+              <div class="sys-multi-wrap" id="epicParticipantsWrap">
+                <button type="button" class="form-input sys-multi-trigger" id="epicParticipantsTrigger" onclick="toggleEpicParticipantsDropdown()">
+                  <span id="epicParticipantsLabel" class="sys-multi-label-text is-placeholder">— None —</span>
+                  <svg class="sys-multi-chevron" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div class="sys-multi-dropdown" id="epicParticipantsDropdown"></div>
               </div>
             </div>
             <div class="form-group epic-desc-group">
