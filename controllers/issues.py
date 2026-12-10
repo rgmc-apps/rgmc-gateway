@@ -9,6 +9,7 @@ from services.shift import shift_age_days, fetch_shift_map
 from services.email import send_report_email, send_issue_resolved_email, send_issue_assigned_email, send_helpdesk_email, send_helpdesk_confirmation_email, send_issue_promoted_to_epic_email, send_issue_promoted_to_dev_email, send_issue_promoted_to_task_email, send_issue_comment_email
 from services.auto_assign import apply_auto_assignment
 from services.common_fix_match import apply_common_fix_match
+from services.form_validation import clean_line, clean_multiline, is_valid_email, is_valid_phone, validate_attachment
 
 issues_bp = Blueprint("issues", __name__)
 
@@ -337,21 +338,21 @@ def _submit_issue():
 def _submit_helpdesk_issue():
     _raw_hd_dept_id = request.form.get("request_to_department_id", "").strip()
     form_data = {
-        "employee_name":            request.form.get("employee_name", "").strip(),
-        "email":                    request.form.get("email", "").strip(),
-        "viber_number":             request.form.get("viber_number", "").strip(),
-        "company_name":             request.form.get("company_name", "").strip(),
-        "department":               request.form.get("department", "").strip(),
-        "anydesk_id":               request.form.get("anydesk_id", "").strip() or None,
-        "ticket_type":              request.form.get("ticket_type", "").strip(),
-        "request_category":         request.form.get("request_category", "").strip(),
-        "request_subcategory":      request.form.get("request_subcategory", "").strip() or None,
-        "request_type_name":        request.form.get("request_type_name", "").strip() or None,
-        "business_impact":          request.form.get("business_impact", "").strip() or None,
-        "urgency":                  request.form.get("urgency", "").strip() or None,
-        "priority":                 request.form.get("priority", "").strip() or None,
-        "title":                    request.form.get("title", "").strip() or None,
-        "description":              request.form.get("description", "").strip(),
+        "employee_name":            clean_line(request.form.get("employee_name", ""), 150),
+        "email":                    clean_line(request.form.get("email", ""), 254),
+        "viber_number":             clean_line(request.form.get("viber_number", ""), 20),
+        "company_name":             clean_line(request.form.get("company_name", ""), 150),
+        "department":               clean_line(request.form.get("department", ""), 150),
+        "anydesk_id":               clean_line(request.form.get("anydesk_id", ""), 9) or None,
+        "ticket_type":              clean_line(request.form.get("ticket_type", ""), 50),
+        "request_category":         clean_line(request.form.get("request_category", ""), 150),
+        "request_subcategory":      clean_line(request.form.get("request_subcategory", ""), 150) or None,
+        "request_type_name":        clean_line(request.form.get("request_type_name", ""), 150) or None,
+        "business_impact":          clean_line(request.form.get("business_impact", ""), 20) or None,
+        "urgency":                  clean_line(request.form.get("urgency", ""), 20) or None,
+        "priority":                 clean_line(request.form.get("priority", ""), 10) or None,
+        "title":                    clean_line(request.form.get("title", ""), 200) or None,
+        "description":              clean_multiline(request.form.get("description", ""), 10000),
         "request_to_department_id": int(_raw_hd_dept_id) if _raw_hd_dept_id.isdigit() else None,
     }
 
@@ -361,6 +362,12 @@ def _submit_helpdesk_issue():
     if missing:
         return jsonify({"success": False, "error": f"Missing: {', '.join(missing)}"}), 400
 
+    if not is_valid_email(form_data["email"]):
+        return jsonify({"success": False, "error": "Please enter a valid email address"}), 400
+
+    if not is_valid_phone(form_data["viber_number"]):
+        return jsonify({"success": False, "error": "Please enter a valid Viber/phone number"}), 400
+
     if form_data["request_type_name"] == "Feature Proposal" and not form_data["title"]:
         return jsonify({"success": False, "error": "Missing: Short Description of the Feature"}), 400
 
@@ -368,14 +375,17 @@ def _submit_helpdesk_issue():
         return jsonify({"success": False, "error": "AnyDesk ID must be exactly 9 digits"}), 400
 
     raw_files = []
-    for f in request.files.getlist("attachments"):
+    for f in request.files.getlist("attachments")[:5]:
         if f and f.filename:
+            data = f.read()
+            err = validate_attachment(f.filename, data)
+            if err:
+                return jsonify({"success": False, "error": err}), 400
             raw_files.append({
                 "filename":     f.filename,
                 "content_type": f.content_type or "application/octet-stream",
-                "data":         f.read(),
+                "data":         data,
             })
-    raw_files = raw_files[:5]
 
     site_name = form_data["request_subcategory"] or form_data["request_category"]
 
@@ -557,7 +567,7 @@ def admin_patch_issue(issue_id):
     if err:
         return jsonify(err[0]), err[1]
     body    = request.get_json(silent=True) or {}
-    allowed = {"status", "assigned_to", "title", "resolution_notes", "resolved_by", "request_to_department_id", "resolution_action_ids", "resolution_attachment_urls", "resolution_remarks"}
+    allowed = {"status", "assigned_to", "title", "resolution_notes", "resolved_by", "request_to_department_id", "resolution_action_ids", "resolution_attachment_urls", "resolution_remarks", "reporter_teams_upn"}
     patch   = {k: v for k, v in body.items() if k in allowed}
     if not patch:
         return jsonify({"error": "Nothing to update"}), 400

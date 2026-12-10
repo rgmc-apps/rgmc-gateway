@@ -50,7 +50,7 @@ def admin_get_users():
         return jsonify(err[0]), err[1]
     try:
         rows = supabase_req("GET", "/users", params={
-            "select": "username,first_name,middle_initial,last_name,display_name,avatar_url,company,department,position,email,viber_number,anydesk_id,github_username,systems,is_admin,is_developer,is_management,is_department_head,created_at,shift_days,shift_start,shift_end",
+            "select": "username,first_name,middle_initial,last_name,display_name,avatar_url,company,department,position,email,viber_number,anydesk_id,github_username,teams_upn,systems,is_admin,is_developer,is_management,is_department_head,created_at,shift_days,shift_start,shift_end",
             "order":  "created_at.asc",
         })
         return jsonify(rows)
@@ -207,7 +207,7 @@ def admin_update_user(uname):
     allowed = {"is_admin", "is_developer", "is_management", "is_department_head", "systems",
                "first_name", "middle_initial", "last_name", "display_name",
                "company", "department", "position", "email", "viber_number", "anydesk_id",
-               "github_username"}
+               "github_username", "teams_upn"}
     patch = {k: v for k, v in data.items() if k in allowed}
 
     if "email" in patch:

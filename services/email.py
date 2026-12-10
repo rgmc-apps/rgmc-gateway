@@ -1288,7 +1288,7 @@ def send_helpdesk_email(form_data: dict, ticket_number: str | None, attachments:
     impact_lbl = _IMPACT_LABELS.get(form_data.get("business_impact", ""), form_data.get("business_impact", "—") or "—")
     urgency_lbl= _URGENCY_LABELS.get(form_data.get("urgency", ""), form_data.get("urgency", "—") or "—")
     priority_lbl = _PRIORITY_LABELS.get(form_data.get("priority", ""), form_data.get("priority", "—") or "—")
-    desc_html  = (form_data.get("description") or "").replace("\n", "<br>")
+    desc_html  = _render_field_html(form_data.get("description") or "")
 
     def _opt_row(label, value, shade=False):
         if not value:
@@ -1300,25 +1300,25 @@ def send_helpdesk_email(form_data: dict, ticket_number: str | None, attachments:
                 f'</tr>')
 
     rows_html = (
-        _opt_row("TICKET NUMBER", f'<strong style="font-family:monospace;">{ticket_ref}</strong>', shade=True) +
-        _opt_row("TICKET TYPE",   tt_label) +
-        _opt_row("NAME",          form_data.get("employee_name", ""), shade=True) +
-        _opt_row("EMAIL",         form_data.get("email", "")) +
-        _opt_row("VIBER / PHONE", form_data.get("viber_number", ""), shade=True) +
-        _opt_row("COMPANY",       form_data.get("company_name", "")) +
-        _opt_row("DEPARTMENT",    form_data.get("department", ""), shade=True) +
-        _opt_row("ANYDESK ID",    form_data.get("anydesk_id", "")) +
-        _opt_row("CATEGORY",      form_data.get("request_category", ""), shade=True) +
-        _opt_row("SUB-CATEGORY",  form_data.get("request_subcategory", "")) +
-        _opt_row("REQUEST TYPE",  form_data.get("request_type_name", ""), shade=True) +
-        _opt_row("BUSINESS IMPACT", impact_lbl) +
-        _opt_row("URGENCY",       urgency_lbl, shade=True) +
-        _opt_row("PRIORITY",      priority_lbl)
+        _opt_row("TICKET NUMBER", f'<strong style="font-family:monospace;">{_he(ticket_ref)}</strong>', shade=True) +
+        _opt_row("TICKET TYPE",   _he(tt_label)) +
+        _opt_row("NAME",          _he(form_data.get("employee_name", "")), shade=True) +
+        _opt_row("EMAIL",         _he(form_data.get("email", ""))) +
+        _opt_row("VIBER / PHONE", _he(form_data.get("viber_number", "")), shade=True) +
+        _opt_row("COMPANY",       _he(form_data.get("company_name", ""))) +
+        _opt_row("DEPARTMENT",    _he(form_data.get("department", "")), shade=True) +
+        _opt_row("ANYDESK ID",    _he(form_data.get("anydesk_id", ""))) +
+        _opt_row("CATEGORY",      _he(form_data.get("request_category", "")), shade=True) +
+        _opt_row("SUB-CATEGORY",  _he(form_data.get("request_subcategory", ""))) +
+        _opt_row("REQUEST TYPE",  _he(form_data.get("request_type_name", "")), shade=True) +
+        _opt_row("BUSINESS IMPACT", _he(impact_lbl)) +
+        _opt_row("URGENCY",       _he(urgency_lbl), shade=True) +
+        _opt_row("PRIORITY",      _he(priority_lbl))
     )
 
     title_block = ""
     if form_data.get("title"):
-        title_block = f'<p style="margin:0 0 8px;font-size:16px;font-weight:600;color:#1e293b;">{form_data["title"]}</p>'
+        title_block = f'<p style="margin:0 0 8px;font-size:16px;font-weight:600;color:#1e293b;">{_he(form_data["title"])}</p>'
 
     attach_note = ""
     if attachments:

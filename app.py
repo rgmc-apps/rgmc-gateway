@@ -1,5 +1,5 @@
 import os
-from flask import Flask
+from flask import Flask, jsonify
 
 from controllers.public import public_bp
 from controllers.auth import auth_bp
@@ -24,7 +24,11 @@ def create_app() -> Flask:
     global _scheduler_started
 
     app = Flask(__name__)
-    app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024  # 20 MB max upload
+    app.config["MAX_CONTENT_LENGTH"] = 55 * 1024 * 1024  # forms advertise 5 attachments x 10 MB, plus field overhead
+
+    @app.errorhandler(413)
+    def _payload_too_large(_exc):
+        return jsonify({"success": False, "error": "Upload too large — attachments must total under 50 MB."}), 413
 
     from services.sites import site_icon_url
     app.jinja_env.filters["favicon"] = site_icon_url

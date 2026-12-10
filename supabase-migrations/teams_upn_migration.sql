@@ -1,0 +1,2 @@
+ALTER TABLE users  ADD COLUMN IF NOT EXISTS teams_upn TEXT;
+ALTER TABLE issues ADD COLUMN IF NOT EXISTS reporter_teams_upn TEXT;

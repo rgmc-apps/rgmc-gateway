@@ -5,9 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RGMC General Helpdesk</title>
   <link rel="icon" type="image/png" href="/static/badge.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script>document.documentElement.setAttribute('data-theme',localStorage.getItem('rgmc-theme')||'light');</script>
   <link rel="stylesheet" href="/static/style.css">
   <style>
@@ -161,7 +158,7 @@
             <label class="form-label" for="ghTitle">Brief Summary
               <span class="form-label-hint">(optional — one line about what this is)</span>
             </label>
-            <input class="form-input" type="text" id="ghTitle" name="title"
+            <input class="form-input" type="text" id="ghTitle" name="title" maxlength="200"
               placeholder="e.g. Requesting replacement ID badge, Damaged office chair in Room 3">
           </div>
 
@@ -203,12 +200,12 @@
           <div class="form-row">
             <div class="form-group">
               <label class="form-label" for="ghName">Full Name <span class="required">*</span></label>
-              <input class="form-input" type="text" id="ghName" name="employee_name"
+              <input class="form-input" type="text" id="ghName" name="employee_name" maxlength="150"
                 placeholder="Juan dela Cruz" required>
             </div>
             <div class="form-group">
               <label class="form-label" for="ghEmail">Email Address <span class="required">*</span></label>
-              <input class="form-input" type="email" id="ghEmail" name="email"
+              <input class="form-input" type="email" id="ghEmail" name="email" maxlength="254"
                 placeholder="you@rgmcgroup.com" required>
             </div>
           </div>
@@ -216,7 +213,7 @@
           <div class="form-row">
             <div class="form-group">
               <label class="form-label" for="ghPhone">Viber / Phone Number <span class="required">*</span></label>
-              <input class="form-input" type="tel" id="ghPhone" name="viber_number"
+              <input class="form-input" type="tel" id="ghPhone" name="viber_number" maxlength="20"
                 placeholder="+63 9XX XXX XXXX" required>
             </div>
             <div class="form-group">

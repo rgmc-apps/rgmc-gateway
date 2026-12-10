@@ -31,6 +31,55 @@ function escHtml(s) {
   return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
+/* ── Microsoft Teams quick-message ── */
+function _teamsMsgBtnHtml(onclickFn) {
+  return `<button type="button" onclick="${onclickFn}()" title="Message on Microsoft Teams"
+    style="display:inline-flex;align-items:center;gap:4px;padding:2px 10px;background:var(--gold-dim);
+    border:1px solid var(--gold-border);border-radius:var(--radius-pill);color:var(--gold);
+    font-size:11px;font-weight:600;cursor:pointer;line-height:1.6;">
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+      stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+    Teams</button>`;
+}
+
+function _openTeamsChat(upn) {
+  if (!upn) { showToast('No email on file to message on Teams'); return; }
+  window.open(`https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(upn)}`, '_blank', 'noopener');
+}
+
+function messageIssueReporterOnTeams() {
+  const issue = _issuesCache.find(i => i.id === _editingIssueId);
+  if (!issue) return;
+  _openTeamsChat(issue.reporter_teams_upn || issue.email);
+}
+
+async function editIssueTeamsUpn() {
+  const issue = _issuesCache.find(i => i.id === _editingIssueId);
+  if (!issue) return;
+  const current = issue.reporter_teams_upn || '';
+  const value   = prompt('Teams email/UPN for this reporter (leave blank to use their ticket email):', current);
+  if (value === null) return;
+  const upn = value.trim() || null;
+  try {
+    const res  = await fetch(`/api/admin/issues/${issue.id}`, {
+      method: 'PATCH', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reporter_teams_upn: upn }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to save');
+    issue.reporter_teams_upn = upn;
+    showToast('Teams UPN updated');
+  } catch (exc) {
+    showToast(exc.message || 'Failed to save Teams UPN');
+  }
+}
+
+function messageUserOnTeams(username) {
+  const user = _usersCache.find(u => u.username === username);
+  if (!user) return;
+  _openTeamsChat(user.teams_upn || user.email);
+}
+
 function _stripHtml(html) {
   if (!html) return '';
   const tmp = document.createElement('div');
@@ -601,6 +650,10 @@ function renderUserRow(u) {
             <button class="row-actions-item" onclick="closeAllRowActionsMenus();openEditSystemsModal('${uname}')">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
               Manage Systems
+            </button>
+            <button class="row-actions-item" onclick="closeAllRowActionsMenus();messageUserOnTeams('${uname}')">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+              Message on Teams
             </button>
           </div>
           <div class="row-actions-menu-section">
@@ -1584,6 +1637,7 @@ function openEditUserModal(username) {
   document.getElementById('euEmail').value        = user.email         || '';
   document.getElementById('euViberNumber').value  = user.viber_number  || '';
   document.getElementById('euAnydeskId').value    = user.anydesk_id   || '';
+  document.getElementById('euTeamsUpn').value     = user.teams_upn    || '';
   document.getElementById('euNewPassword').value  = '';
   document.getElementById('euShiftStart').value   = user.shift_start  || '';
   document.getElementById('euShiftEnd').value     = user.shift_end    || '';
@@ -1653,6 +1707,7 @@ async function saveEditUser(e) {
     email:        document.getElementById('euEmail').value.trim(),
     viber_number: document.getElementById('euViberNumber').value.trim()   || null,
     anydesk_id:   document.getElementById('euAnydeskId').value.trim()     || null,
+    teams_upn:    document.getElementById('euTeamsUpn').value.trim()      || null,
     shift_days:   Array.from(document.querySelectorAll('#euShiftDaysGrid input[type="checkbox"]:checked')).map(cb => cb.value),
     shift_start:  document.getElementById('euShiftStart').value           || null,
     shift_end:    document.getElementById('euShiftEnd').value             || null,
@@ -2973,7 +3028,7 @@ async function openIssueModal(id) {
   document.getElementById('issueReporter').textContent     = issue.employee_name;
   document.getElementById('issueCompany').textContent     = issue.company_name;
   document.getElementById('issueViberNumber').textContent = issue.viber_number || '—';
-  document.getElementById('issueEmail').innerHTML         = `<a href="mailto:${escHtml(issue.email)}" class="tbl-link">${escHtml(issue.email)}</a>`;
+  document.getElementById('issueEmail').innerHTML         = `<a href="mailto:${escHtml(issue.email)}" class="tbl-link">${escHtml(issue.email)}</a>${_teamsMsgBtnHtml('messageIssueReporterOnTeams')}<button type="button" onclick="editIssueTeamsUpn()" title="Correct Teams email if different" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:12px;padding:0 2px;">✎</button>`;
   const deptRow = document.getElementById('issueDepartmentRow');
   if (issue.department) {
     document.getElementById('issueDepartment').textContent = issue.department;

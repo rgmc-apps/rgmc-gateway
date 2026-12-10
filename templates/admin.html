@@ -879,6 +879,12 @@
             <input class="form-input" type="text" id="euAnydeskId" maxlength="9" pattern="\d{9}" placeholder="123456789">
           </div>
         </div>
+        <div class="form-row">
+          <div class="form-group form-group-full">
+            <label class="form-label" for="euTeamsUpn">Teams Email / UPN <span class="form-label-hint">(optional — only if different from Email above)</span></label>
+            <input class="form-input" type="email" id="euTeamsUpn" placeholder="you@rgmcgroup.com">
+          </div>
+        </div>
         <div class="form-group form-group-full">
           <label class="form-label">Shift <span class="form-label-hint">(used to compute accurate ticket aging — business hours only)</span></label>
           <div class="res-actions-grid" id="euShiftDaysGrid">
@@ -1259,7 +1265,7 @@
           </div>
           <div class="form-group">
             <label class="form-label">Email</label>
-            <p class="modal-detail-val" id="issueEmail"></p>
+            <p class="modal-detail-val" id="issueEmail" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"></p>
           </div>
         </div>
         <div class="form-row" id="issueDepartmentRow" style="display:none;">

@@ -161,8 +161,18 @@ function _fileIcon(name) {
   return _FILE_ICONS.txt;
 }
 
+const GH_MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+function _ghAcceptFile(f) {
+  if (f.size > GH_MAX_FILE_BYTES) {
+    alert(`"${f.name}" is larger than 10 MB and was not added.`);
+    return false;
+  }
+  return true;
+}
+
 function ghUpdateFiles(input) {
-  const incoming = Array.from(input.files);
+  const incoming = Array.from(input.files).filter(_ghAcceptFile);
   const slots    = 5 - _ghFiles.length;
   incoming.slice(0, slots).forEach(f => {
     _ghFiles.push(f);
@@ -429,7 +439,10 @@ async function ghSubmit(e) {
 
   try {
     const res  = await fetch('/api/general-helpdesk', { method: 'POST', body: fd });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({
+      success: false,
+      error: res.status === 413 ? 'Attachments are too large — please remove some and try again.' : 'An unexpected error occurred.',
+    }));
 
     document.getElementById('ghLoading').style.display = 'none';
 
@@ -500,7 +513,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const dt = e.dataTransfer;
       if (dt?.files?.length) {
         const slots = 5 - _ghFiles.length;
-        Array.from(dt.files).slice(0, slots).forEach(f => {
+        Array.from(dt.files).filter(_ghAcceptFile).slice(0, slots).forEach(f => {
           _ghFiles.push(f);
           _ghObjectUrls.push(f.type.startsWith('image/') ? URL.createObjectURL(f) : null);
         });
@@ -521,7 +534,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const slots = 5 - _ghFiles.length;
     if (slots <= 0) return;
-    images.slice(0, slots).forEach(f => {
+    images.filter(_ghAcceptFile).slice(0, slots).forEach(f => {
       _ghFiles.push(f);
       _ghObjectUrls.push(URL.createObjectURL(f));
     });

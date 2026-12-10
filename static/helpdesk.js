@@ -162,8 +162,18 @@ function _fileIcon(name) {
   return _FILE_ICONS.txt;
 }
 
+const HD_MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+function _hdAcceptFile(f) {
+  if (f.size > HD_MAX_FILE_BYTES) {
+    alert(`"${f.name}" is larger than 10 MB and was not added.`);
+    return false;
+  }
+  return true;
+}
+
 function hdUpdateFiles(input) {
-  const incoming = Array.from(input.files);
+  const incoming = Array.from(input.files).filter(_hdAcceptFile);
   const slots    = 5 - _hdFiles.length;
   incoming.slice(0, slots).forEach(f => {
     _hdFiles.push(f);
@@ -401,19 +411,45 @@ function closeHdSubDropdown() {
   _hdHidePreview();
 }
 
+let _hdPreviewTimer = null;
+let _hdPreviewIdx   = 0;
+
 function _hdShowPreview(el, value) {
   const item = _hdSubItems.find(i => i.value === value);
   const pop  = document.getElementById('hdSysPreviewPopover');
   if (!pop) return;
+  clearInterval(_hdPreviewTimer);
   if (!item || !item.previews || !item.previews.length) { pop.style.display = 'none'; return; }
-  pop.innerHTML = item.previews.map(src => `<img src="${_esc(src)}" alt="">`).join('');
+
+  const slides = item.previews;
+  _hdPreviewIdx = 0;
+  pop.innerHTML = `
+    <div class="sys-preview-stage">${slides.map((src, i) =>
+      `<img class="${i === 0 ? 'active' : ''}" src="${_esc(src)}" alt="">`).join('')}</div>
+    ${slides.length > 1 ? `<div class="sys-preview-dots">${slides.map((_, i) =>
+      `<span class="${i === 0 ? 'active' : ''}"></span>`).join('')}</div>` : ''}
+  `;
+
   const rect = el.getBoundingClientRect();
   pop.style.display = 'block';
   pop.style.top  = `${rect.top}px`;
-  pop.style.left = `${Math.max(8, rect.left - 228)}px`;
+  pop.style.left = `${Math.max(8, rect.left - 248)}px`;
+
+  if (slides.length > 1) {
+    _hdPreviewTimer = setInterval(() => {
+      const imgs = pop.querySelectorAll('.sys-preview-stage img');
+      const dots = pop.querySelectorAll('.sys-preview-dots span');
+      imgs[_hdPreviewIdx]?.classList.remove('active');
+      dots[_hdPreviewIdx]?.classList.remove('active');
+      _hdPreviewIdx = (_hdPreviewIdx + 1) % slides.length;
+      imgs[_hdPreviewIdx]?.classList.add('active');
+      dots[_hdPreviewIdx]?.classList.add('active');
+    }, 2200);
+  }
 }
 
 function _hdHidePreview() {
+  clearInterval(_hdPreviewTimer);
   const pop = document.getElementById('hdSysPreviewPopover');
   if (pop) pop.style.display = 'none';
 }
@@ -551,7 +587,10 @@ async function hdSubmit(e) {
 
   try {
     const res  = await fetch('/api/helpdesk', { method: 'POST', body: fd });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({
+      success: false,
+      error: res.status === 413 ? 'Attachments are too large — please remove some and try again.' : 'An unexpected error occurred.',
+    }));
 
     document.getElementById('hdLoading').style.display = 'none';
 
@@ -625,7 +664,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const dt = e.dataTransfer;
       if (dt?.files?.length) {
         const slots = 5 - _hdFiles.length;
-        Array.from(dt.files).slice(0, slots).forEach(f => {
+        Array.from(dt.files).filter(_hdAcceptFile).slice(0, slots).forEach(f => {
           _hdFiles.push(f);
           _hdObjectUrls.push(f.type.startsWith('image/') ? URL.createObjectURL(f) : null);
         });
