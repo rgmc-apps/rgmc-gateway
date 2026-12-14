@@ -396,6 +396,18 @@
           <div id="ipIssReferencedByList" class="iss-link-display"></div>
         </div>
 
+        <!-- Acknowledged — admins / management / department heads -->
+        <div class="form-group form-group-full" id="ipIssAckGroup" style="display:none;">
+          <label class="form-label">Acknowledged</label>
+          <button type="button" class="iss-ack-toggle" id="ipIssAckToggle" onclick="ipToggleIssueAck()"></button>
+        </div>
+
+        <!-- Seen by — admins only -->
+        <div class="form-group form-group-full" id="ipIssViewersGroup" style="display:none;">
+          <label class="form-label">Seen By</label>
+          <div id="ipIssViewersList" class="iss-viewers-list"></div>
+        </div>
+
         <!-- Legacy ticket details (tickets imported from a prior system) -->
         <div class="form-group form-group-full" id="ipIssLegacyGroup" style="display:none;">
           <div class="iss-legacy-section">

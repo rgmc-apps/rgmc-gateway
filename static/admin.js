@@ -119,6 +119,7 @@ let _currentIssueStatus = 'all';
 let _issPage            = 1;
 let _issPerPage         = 25;
 let _editingIssueId     = null;
+let _adminIsAdmin       = false;
 let _developersCache    = [];
 let _devPerfCache       = [];
 let _devPerfSelected    = null;
@@ -215,6 +216,7 @@ document.addEventListener('DOMContentLoaded', () => {
     location.href = '/';
     return;
   }
+  _adminIsAdmin = !!session.isAdmin;
 
   _resNotesEditor = initCommentEditor('issueResolutionNotes', {});
   initCommentEditor('issueResolutionRemarks', {});
@@ -3247,6 +3249,10 @@ async function openIssueModal(id) {
   _renderActionsGrid('issueActionsGrid', selectedActionIds);
   _renderResAttachPreviews('issueResAttachPreviews', _issResExistingUrls, _issResPendingFiles);
 
+  renderIssueAck(issue);
+  document.getElementById('issueViewersGroup').style.display = _adminIsAdmin ? '' : 'none';
+  if (_adminIsAdmin) loadIssueViewers(id);
+
   resetIssueModal();
   document.getElementById('issueCommentInput').value = '';
   document.getElementById('issueModal').classList.add('open');
@@ -3254,12 +3260,75 @@ async function openIssueModal(id) {
   _cfIssueLinkCache = [];
   loadIssueActivity(id);
   loadIssueCfLinks(id);
+  fetch(`/api/issues/${encodeURIComponent(id)}/view`, { method: 'POST', headers: authHeaders() }).catch(() => {});
 }
 
 function closeIssueModal() {
   document.getElementById('issueModal').classList.remove('open');
   document.body.style.overflow = '';
   _editingIssueId = null;
+}
+
+/* ── Acknowledged (admins / management) ── */
+function renderIssueAck(issue) {
+  const btn = document.getElementById('issueAckToggle');
+  if (!btn) return;
+  document.getElementById('issueAckGroup').style.display = '';
+  if (issue.acknowledged) {
+    btn.className   = 'iss-ack-toggle iss-ack-toggle--yes';
+    btn.textContent = `✓ Acknowledged${issue.acknowledged_by ? ' by ' + issue.acknowledged_by : ''}`;
+  } else {
+    btn.className   = 'iss-ack-toggle iss-ack-toggle--no';
+    btn.textContent = 'Mark as Acknowledged';
+  }
+}
+
+async function toggleIssueAck() {
+  if (!_editingIssueId) return;
+  const issue = _issuesCache.find(i => i.id === _editingIssueId);
+  if (!issue) return;
+  const next = !issue.acknowledged;
+  try {
+    const res = await fetch(`/api/admin/issues/${encodeURIComponent(_editingIssueId)}/acknowledge`, {
+      method:  'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ acknowledged: next }),
+    });
+    if (!res.ok) throw new Error((await res.json()).error || 'Failed to update');
+    const saved = await res.json();
+    const idx = _issuesCache.findIndex(i => i.id === _editingIssueId);
+    if (idx !== -1) _issuesCache[idx] = saved;
+    renderIssueAck(saved);
+    loadIssueActivity(_editingIssueId);
+    showToast(next ? 'Issue acknowledged.' : 'Acknowledgement removed.');
+  } catch (err) {
+    showToast(`Failed: ${err.message}`);
+  }
+}
+
+/* ── Seen by (admins only) ── */
+async function loadIssueViewers(id) {
+  const list = document.getElementById('issueViewersList');
+  if (!list) return;
+  list.innerHTML = '<span class="iss-viewers-empty">Loading…</span>';
+  try {
+    const res = await fetch(`/api/admin/issues/${encodeURIComponent(id)}/viewers`, { headers: authHeaders() });
+    if (!res.ok) throw new Error('Failed to load viewers');
+    const viewers = await res.json();
+    if (!viewers.length) {
+      list.innerHTML = '<span class="iss-viewers-empty">No one has opened this issue yet.</span>';
+      return;
+    }
+    list.innerHTML = viewers.map(v => {
+      const initials = (v.display_name || v.username || '?').replace(/[^a-zA-Z]/g, '').slice(0, 2).toUpperCase() || '?';
+      const avatar = v.avatar_url
+        ? `<div class="iss-viewer-avatar"><img src="${escHtml(v.avatar_url)}" alt=""></div>`
+        : `<div class="iss-viewer-avatar">${escHtml(initials)}</div>`;
+      return `<div class="iss-viewer-row">${avatar}<span>${escHtml(v.display_name || v.username)}</span><span class="iss-viewer-time">${fmtDateTime(v.viewed_at)}</span></div>`;
+    }).join('');
+  } catch (_) {
+    list.innerHTML = '<span class="iss-viewers-empty">Failed to load viewers.</span>';
+  }
 }
 
 function overlayCloseIssue(e) {

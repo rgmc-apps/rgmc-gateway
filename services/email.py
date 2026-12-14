@@ -1959,6 +1959,66 @@ def send_issue_comment_email(issue: dict, comment: str, commenter_name: str, via
     return _smtp_send(msg, [user_email])
 
 
+def send_comment_notification_email(
+    to_email: str,
+    to_name: str,
+    role_label: str,
+    entity_kind: str,
+    entity_title: str,
+    comment: str,
+    commenter_name: str,
+    url: str | None = None,
+) -> bool:
+    """Generic 'new comment' notification for assignees/reporters/participants/
+    mentioned users on an issue, dev item, or epic. Shared across all three so
+    we're not maintaining three near-identical HTML templates."""
+    if not to_email:
+        return False
+
+    from_addr = EMAIL_CONFIG["sender_email"] or EMAIL_CONFIG["smtp_user"]
+
+    def _he(s): return str(s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    comment_html = _render_field_html(comment)
+    button_html  = ""
+    if url:
+        button_html = (f'<div style="margin-top:24px;">'
+                       f'<a href="{url}" style="display:inline-block;padding:12px 28px;background:#C4972A;'
+                       f'color:#0d0a06;text-decoration:none;border-radius:7px;font-size:14px;font-weight:700;'
+                       f'letter-spacing:.02em;">View &rarr;</a></div>')
+
+    html = f"""<!DOCTYPE html>
+<html>
+<body style="font-family:Arial,sans-serif;color:#1e293b;margin:0;padding:0;background:#f8fafc;">
+  <div style="max-width:600px;margin:32px auto;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,.12);">
+    <div style="background:linear-gradient(135deg,#1a120a 0%,#0f0d08 100%);padding:28px 32px;border-bottom:3px solid #C4972A;">
+      <h2 style="margin:0;font-size:22px;color:#C4972A;">New Comment</h2>
+      <p style="margin:6px 0 0;color:rgba(255,255,255,.65);font-size:14px;">{_he(entity_title)}</p>
+    </div>
+    <div style="padding:28px 32px;">
+      <p style="margin:0 0 16px;font-size:15px;">Hello <strong>{_he(to_name)}</strong>,</p>
+      <p style="margin:0 0 24px;font-size:15px;line-height:1.7;color:#374151;">
+        <strong>{_he(commenter_name)}</strong> added a comment on the {_he(entity_kind)} {_he(role_label)}.
+      </p>
+      <div style="margin-bottom:24px;">
+        <p style="margin:0 0 8px;font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em;">Comment</p>
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #C4972A;border-radius:0 6px 6px 0;padding:16px 18px;font-size:14px;line-height:1.7;color:#374151;">{comment_html}</div>
+      </div>
+      {button_html}
+    </div>
+    <div style="background:#f1f5f9;padding:14px 32px;font-size:12px;color:#94a3b8;">RGMC Group &mdash; Internal Systems Portal</div>
+  </div>
+</body>
+</html>"""
+
+    msg            = MIMEMultipart("alternative")
+    msg["Subject"] = f"New comment on {entity_kind} — {entity_title}"
+    msg["From"]    = from_addr
+    msg["To"]      = to_email
+    msg.attach(MIMEText(html, "html"))
+    return _smtp_send(msg, [to_email])
+
+
 def _full_name(record: dict) -> str:
     mi    = record.get("middle_initial", "").strip()
     parts = [record.get("first_name", ""), mi + "." if mi else "", record.get("last_name", "")]

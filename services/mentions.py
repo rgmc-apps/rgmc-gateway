@@ -13,6 +13,12 @@ _MENTION_RE = re.compile(r"(?:^|[\s(])@([a-zA-Z0-9_.\-]+)")
 
 _EXCERPT_MAX = 300
 
+_ENTITY_KIND_LABEL = {
+    "issue":    "issue",
+    "epic":     "epic",
+    "dev_item": "dev item",
+}
+
 
 def _display_name(user: dict, fallback: str) -> str:
     return (
@@ -40,7 +46,7 @@ def notify_comment_mentions(
     try:
         rows = supabase_req("GET", "/users", params={
             "username": f"in.({','.join(mentioned)})",
-            "select":   "username,display_name,first_name,last_name",
+            "select":   "username,display_name,first_name,last_name,email",
         }) or []
     except Exception as exc:
         logger.warning("notify_comment_mentions: user lookup failed: %s", exc)
@@ -65,7 +71,8 @@ def notify_comment_mentions(
     if len(excerpt) > _EXCERPT_MAX:
         excerpt = excerpt[:_EXCERPT_MAX] + "…"
 
-    for username in valid_users:
+    kind_label = _ENTITY_KIND_LABEL.get(entity_type, entity_type)
+    for username, user in valid_users.items():
         notify_mention(
             mentioned_username=username,
             by_username=author_username,
@@ -76,6 +83,15 @@ def notify_comment_mentions(
             url=url,
             by_display_name=author_display,
         )
+        if user.get("email"):
+            try:
+                from services.email import send_comment_notification_email
+                send_comment_notification_email(
+                    user["email"], _display_name(user, username), "where you were mentioned",
+                    kind_label, entity_label, comment_text, author_display, url,
+                )
+            except Exception as exc:
+                logger.warning("notify_comment_mentions: email to %s failed: %s", username, exc)
 
 
 def issue_url(issue_id: str) -> str:

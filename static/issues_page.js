@@ -553,6 +553,7 @@ function _ipRenderRow(issue) {
    heads get the editable fields and Actions menu, same as /admin ── */
 let _ipEditingIssueId = null;
 let _ipCanManage      = false;
+let _ipIsAdmin        = false;
 
 function _ipDescPreview(raw, max = 110) {
   if (!raw) return '';
@@ -846,10 +847,15 @@ async function ipOpenIssueModal(id) {
     rawToggle: 'ipIssLegacyRawToggle', rawBody: 'ipIssLegacyRawBody',
   });
 
+  ipRenderIssueAck(issue);
+  document.getElementById('ipIssViewersGroup').style.display = _ipIsAdmin ? '' : 'none';
+  if (_ipIsAdmin) ipLoadIssueViewers(id);
+
   document.getElementById('ipIssCommentInput').value = '';
   document.getElementById('ipIssueModal').classList.add('open');
   document.body.style.overflow = 'hidden';
   ipLoadIssueActivity(id);
+  fetch(`/api/issues/${encodeURIComponent(id)}/view`, { method: 'POST', headers: authHeaders() }).catch(() => {});
 }
 
 function ipCloseIssueModal() {
@@ -857,6 +863,66 @@ function ipCloseIssueModal() {
   document.body.style.overflow = '';
   _ipEditingIssueId = null;
   _ipCloseIssActionsMenu();
+}
+
+/* ── Acknowledged (management / department heads / admins) ── */
+function ipRenderIssueAck(issue) {
+  document.getElementById('ipIssAckGroup').style.display = '';
+  const btn = document.getElementById('ipIssAckToggle');
+  if (issue.acknowledged) {
+    btn.className   = 'iss-ack-toggle iss-ack-toggle--yes';
+    btn.textContent = `✓ Acknowledged${issue.acknowledged_by ? ' by ' + issue.acknowledged_by : ''}`;
+  } else {
+    btn.className   = 'iss-ack-toggle iss-ack-toggle--no';
+    btn.textContent = 'Mark as Acknowledged';
+  }
+}
+
+async function ipToggleIssueAck() {
+  if (!_ipEditingIssueId) return;
+  const issue = _ipIssuesCache.find(i => i.id === _ipEditingIssueId);
+  if (!issue) return;
+  const next = !issue.acknowledged;
+  try {
+    const res = await fetch(`/api/admin/issues/${encodeURIComponent(_ipEditingIssueId)}/acknowledge`, {
+      method:  'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ acknowledged: next }),
+    });
+    if (!res.ok) throw new Error((await res.json()).error || 'Failed to update');
+    const saved = await res.json();
+    const idx = _ipIssuesCache.findIndex(i => i.id === _ipEditingIssueId);
+    if (idx !== -1) _ipIssuesCache[idx] = saved;
+    ipRenderIssueAck(saved);
+    ipLoadIssueActivity(_ipEditingIssueId);
+    showToast(next ? 'Issue acknowledged.' : 'Acknowledgement removed.');
+  } catch (err) {
+    showToast(`Failed: ${err.message}`);
+  }
+}
+
+/* ── Seen by (admins only) ── */
+async function ipLoadIssueViewers(id) {
+  const list = document.getElementById('ipIssViewersList');
+  list.innerHTML = '<span class="iss-viewers-empty">Loading…</span>';
+  try {
+    const res = await fetch(`/api/admin/issues/${encodeURIComponent(id)}/viewers`, { headers: authHeaders() });
+    if (!res.ok) throw new Error('Failed to load viewers');
+    const viewers = await res.json();
+    if (!viewers.length) {
+      list.innerHTML = '<span class="iss-viewers-empty">No one has opened this issue yet.</span>';
+      return;
+    }
+    list.innerHTML = viewers.map(v => {
+      const initials = (v.display_name || v.username || '?').replace(/[^a-zA-Z]/g, '').slice(0, 2).toUpperCase() || '?';
+      const avatar = v.avatar_url
+        ? `<div class="iss-viewer-avatar"><img src="${escHtml(v.avatar_url)}" alt=""></div>`
+        : `<div class="iss-viewer-avatar">${escHtml(initials)}</div>`;
+      return `<div class="iss-viewer-row">${avatar}<span>${escHtml(v.display_name || v.username)}</span><span class="iss-viewer-time">${fmtDateTime(v.viewed_at)}</span></div>`;
+    }).join('');
+  } catch (_) {
+    list.innerHTML = '<span class="iss-viewers-empty">Failed to load viewers.</span>';
+  }
 }
 
 /* ── Manage-mode support: developers / users / departments / resolution actions ── */
@@ -2011,6 +2077,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   _ipCanManage = !!(session.isAdmin || session.isDepartmentHead);
+  _ipIsAdmin   = !!session.isAdmin;
   if (session.isAdmin) document.getElementById('ipUploadIssuesBtn').style.display = '';
 
   initCommentEditor('ipIssCommentInput', { uploadEntityType: 'issue', getEntityId: () => _ipEditingIssueId });

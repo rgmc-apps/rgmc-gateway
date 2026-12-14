@@ -1,10 +1,11 @@
 from datetime import datetime, timezone, timedelta
 from flask import Blueprint, request, jsonify, render_template, current_app
 
+from config import GATEWAY_BASE_URL
 from services.supabase import supabase_req, resolve_action_names
 from services.guards import _require_developer, _require_admin
 from services.sites import _invalidate_sites_cache, ping_system_by_id, SystemNotFoundError
-from services.email import send_issue_resolved_email, send_epic_item_created_email, send_epic_item_done_email, send_epic_approval_decision_email
+from services.email import send_issue_resolved_email, send_epic_item_created_email, send_epic_item_done_email, send_epic_approval_decision_email, send_comment_notification_email
 from services.epics import build_epic_comment_feed, add_epic_participant
 from services.dev_performance import build_dev_performance_report
 from services import github as github_service
@@ -697,10 +698,41 @@ def dev_add_log(item_id):
         log_row["attachment_urls"] = attachment_urls
     try:
         rows = supabase_req("POST", "/dev_activity_logs", data=log_row)
-        return jsonify(rows[0] if rows else {}), 201
     except Exception as exc:
         current_app.logger.error("dev_add_log failed: %s", exc)
         return jsonify({"error": "Failed to add log"}), 500
+
+    # Notify the assignee/creator by email + @mentions by email & Teams DM —
+    # best-effort, never blocks the response
+    try:
+        item_rows = supabase_req("GET", "/dev_items", params={
+            "id":     f"eq.{item_id}",
+            "select": "id,title,dev_item_code,assigned_to,created_by",
+        })
+        item = item_rows[0] if item_rows else {}
+        label = item.get("dev_item_code") or item.get("title") or item_id
+        base  = (GATEWAY_BASE_URL or "").rstrip("/")
+        url   = f"{base}/dev-items/{item_id}"
+
+        notify_usernames = {u for u in (item.get("assigned_to"), item.get("created_by")) if u and u != username}
+        if notify_usernames:
+            recipient_rows = supabase_req("GET", "/users", params={
+                "username": f"in.({','.join(notify_usernames)})",
+                "select":   "username,display_name,first_name,last_name,email",
+            }) or []
+            for r in recipient_rows:
+                if not r.get("email"):
+                    continue
+                role_label = "that's assigned to you" if r["username"] == item.get("assigned_to") else "that you created"
+                name = r.get("display_name") or f"{r.get('first_name','')} {r.get('last_name','')}".strip() or r["username"]
+                send_comment_notification_email(r["email"], name, role_label, "dev item", label, message, username, url)
+
+        from services.mentions import notify_comment_mentions
+        notify_comment_mentions(message, username, "dev_item", item_id, label, url)
+    except Exception as exc:
+        current_app.logger.warning("dev_add_log notification failed: %s", exc)
+
+    return jsonify(rows[0] if rows else {}), 201
 
 
 @developer_bp.get("/api/dev/items/<string:item_id>/issues")
@@ -1025,6 +1057,47 @@ def dev_disapprove_epic(epic_id):
     return _decide_epic_approval(epic_id, admin_username, "rejected", "rejected")
 
 
+@developer_bp.post("/api/dev/epics/<string:epic_id>/acknowledge")
+def dev_acknowledge_epic(epic_id):
+    """Admin/management mark an epic as presented to them — sits alongside
+    the approve/disapprove decision, not a replacement for it."""
+    admin_username, err = _require_admin()
+    if err:
+        return jsonify(err[0]), err[1]
+
+    try:
+        rows = supabase_req("GET", "/epics", params={"epic_id": f"eq.{epic_id}", "select": "*"})
+    except Exception as exc:
+        current_app.logger.error("dev_acknowledge_epic fetch failed: %s", exc)
+        return jsonify({"error": "Failed to fetch epic"}), 500
+    if not rows:
+        return jsonify({"error": "Epic not found"}), 404
+
+    body         = request.get_json(silent=True) or {}
+    acknowledged = bool(body.get("acknowledged"))
+    patch = {
+        "acknowledged":    acknowledged,
+        "acknowledged_by": admin_username if acknowledged else None,
+        "acknowledged_at": datetime.now(timezone.utc).isoformat() if acknowledged else None,
+    }
+    try:
+        updated = supabase_req("PATCH", "/epics", data=patch, params={"epic_id": f"eq.{epic_id}"})
+    except Exception as exc:
+        current_app.logger.error("dev_acknowledge_epic update failed: %s", exc)
+        return jsonify({"error": "Failed to update epic"}), 500
+
+    try:
+        supabase_req("POST", "/epic_comments", data={
+            "epic_id":  epic_id,
+            "username": admin_username,
+            "comment":  "Acknowledged this epic." if acknowledged else "Removed epic acknowledgement.",
+        })
+    except Exception as exc:
+        current_app.logger.warning("dev_acknowledge_epic history comment failed: %s", exc)
+
+    return jsonify(updated[0] if updated else {**rows[0], **patch})
+
+
 @developer_bp.delete("/api/dev/epics/<string:epic_id>")
 def dev_delete_epic(epic_id):
     _, err = _require_developer()
@@ -1095,16 +1168,44 @@ def dev_add_epic_comment(epic_id):
         rows = supabase_req("POST", "/epic_comments", data=row)
         saved = rows[0] if rows else {}
 
+        # Notify assignee / reporter / participants by email + @mentions by
+        # email & Teams DM — best-effort, never blocks the response
         try:
-            from services.mentions import notify_comment_mentions, developer_board_url
             epic_rows = supabase_req("GET", "/epics", params={
                 "epic_id": f"eq.{epic_id}",
-                "select":  "epic_name",
+                "select":  "epic_name,assignee_name,assignee_email,reporter_name,reporter_email,participants",
             })
-            label = (epic_rows[0].get("epic_name") if epic_rows else None) or epic_id
-            notify_comment_mentions(comment, username, "epic", epic_id, label, developer_board_url())
+            epic  = epic_rows[0] if epic_rows else {}
+            label = epic.get("epic_name") or epic_id
+            base  = (GATEWAY_BASE_URL or "").rstrip("/")
+            url   = f"{base}/epics/{epic_id}"
+
+            sent_emails = set()
+            for email, name, role_label in (
+                (epic.get("assignee_email"), epic.get("assignee_name"), "that's assigned to you"),
+                (epic.get("reporter_email"), epic.get("reporter_name"), "that you reported"),
+            ):
+                if email and email not in sent_emails:
+                    send_comment_notification_email(email, name or email, role_label, "epic", label, comment, username, url)
+                    sent_emails.add(email)
+
+            participants = [p for p in (epic.get("participants") or []) if p and p != username]
+            if participants:
+                p_rows = supabase_req("GET", "/users", params={
+                    "username": f"in.({','.join(participants)})",
+                    "select":   "username,display_name,first_name,last_name,email",
+                }) or []
+                for r in p_rows:
+                    if not r.get("email") or r["email"] in sent_emails:
+                        continue
+                    name = r.get("display_name") or f"{r.get('first_name','')} {r.get('last_name','')}".strip() or r["username"]
+                    send_comment_notification_email(r["email"], name, "that you're a participant on", "epic", label, comment, username, url)
+                    sent_emails.add(r["email"])
+
+            from services.mentions import notify_comment_mentions
+            notify_comment_mentions(comment, username, "epic", epic_id, label, url)
         except Exception as mention_exc:
-            current_app.logger.warning("Epic comment mention notification failed: %s", mention_exc)
+            current_app.logger.warning("Epic comment notification failed: %s", mention_exc)
 
         return jsonify(saved), 201
     except Exception as exc:

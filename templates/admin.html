@@ -1443,6 +1443,18 @@
           <div id="issueReferencedByList" class="iss-link-display"></div>
         </div>
 
+        <!-- Acknowledged — admins / management -->
+        <div class="form-group form-group-full" id="issueAckGroup" style="display:none;">
+          <label class="form-label">Acknowledged</label>
+          <button type="button" class="iss-ack-toggle" id="issueAckToggle" onclick="toggleIssueAck()"></button>
+        </div>
+
+        <!-- Seen by — admins only -->
+        <div class="form-group form-group-full" id="issueViewersGroup" style="display:none;">
+          <label class="form-label">Seen By</label>
+          <div id="issueViewersList" class="iss-viewers-list"></div>
+        </div>
+
         <!-- Linked Common Fixes -->
         <div class="form-group form-group-full">
           <div class="cf-issue-section">

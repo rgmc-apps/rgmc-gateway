@@ -4753,6 +4753,43 @@ function _populateEpicPage(epic) {
       decisionEl.style.display = 'none';
     }
   }
+
+  // Acknowledged (admins / management) — sits alongside the approval decision
+  const ackRowEl = document.getElementById('epicAckRow');
+  const ackBtnEl = document.getElementById('epicAckToggle');
+  if (ackRowEl && ackBtnEl) {
+    ackRowEl.style.display = _isApprover() ? '' : 'none';
+    if (epic.acknowledged) {
+      const ackByName = _members[epic.acknowledged_by]?.displayName || epic.acknowledged_by;
+      ackBtnEl.className   = 'epic-ack-toggle epic-ack-toggle--yes';
+      ackBtnEl.textContent = `✓ Acknowledged${ackByName ? ' by ' + ackByName : ''}`;
+    } else {
+      ackBtnEl.className   = 'epic-ack-toggle epic-ack-toggle--no';
+      ackBtnEl.textContent = 'Mark as Acknowledged';
+    }
+  }
+}
+
+async function toggleEpicAck() {
+  const epic = _epics.find(e => e.epic_id === _epicPageId);
+  if (!epic) return;
+  const next = !epic.acknowledged;
+  try {
+    const res = await fetch(`/api/dev/epics/${encodeURIComponent(_epicPageId)}/acknowledge`, {
+      method:  'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ acknowledged: next }),
+    });
+    if (!res.ok) throw new Error((await res.json()).error || 'Failed to update');
+    const saved = await res.json();
+    const idx = _epics.findIndex(e => e.epic_id === _epicPageId);
+    if (idx !== -1) _epics[idx] = saved;
+    _populateEpicPage(saved);
+    _loadEpicComments(_epicPageId);
+    showToast(next ? 'Epic acknowledged.' : 'Acknowledgement removed.');
+  } catch (err) {
+    showToast(`Failed: ${err.message}`);
+  }
 }
 
 function _updateEpicPageProgress() {

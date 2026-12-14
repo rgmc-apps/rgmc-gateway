@@ -1268,14 +1268,35 @@ def post_issue_comment(issue_id):
         try:
             issue_rows = supabase_req("GET", "/issues", params={
                 "id":     f"eq.{issue_id}",
-                "select": "id,email,employee_name,site_name,ticket_number,title,description",
+                "select": "id,email,employee_name,site_name,ticket_number,title,description,assigned_to",
             })
             if issue_rows:
                 send_issue_comment_email(issue_rows[0], comment, username)
         except Exception as email_exc:
             current_app.logger.warning("Comment email notification failed: %s", email_exc)
 
-        # Notify @mentioned users via Teams DM — best-effort, never blocks the response
+        # Notify the assignee by email — best-effort, never blocks the response
+        try:
+            assigned_to = issue_rows[0].get("assigned_to") if issue_rows else None
+            if assigned_to and assigned_to != username:
+                assignee_rows = supabase_req("GET", "/users", params={
+                    "username": f"eq.{assigned_to}",
+                    "select":   "username,display_name,first_name,last_name,email",
+                })
+                if assignee_rows and assignee_rows[0].get("email"):
+                    a = assignee_rows[0]
+                    assignee_name = a.get("display_name") or f"{a.get('first_name','')} {a.get('last_name','')}".strip() or a["username"]
+                    from services.email import send_comment_notification_email
+                    from services.mentions import issue_url
+                    title = issue_rows[0].get("title") or issue_rows[0].get("ticket_number") or "Issue"
+                    send_comment_notification_email(
+                        a["email"], assignee_name, "that's assigned to you", "issue",
+                        title, comment, username, issue_url(issue_id),
+                    )
+        except Exception as email_exc:
+            current_app.logger.warning("Comment assignee email notification failed: %s", email_exc)
+
+        # Notify @mentioned users via Teams DM + email — best-effort, never blocks the response
         try:
             from services.mentions import notify_comment_mentions, issue_url
             label = (issue_rows[0].get("ticket_number") if issue_rows else None) or issue_id
@@ -1287,6 +1308,109 @@ def post_issue_comment(issue_id):
     except Exception as exc:
         current_app.logger.error("post_issue_comment failed: %s", exc)
         return jsonify({"error": "Failed to save comment"}), 500
+
+
+@issues_bp.post("/api/issues/<issue_id>/view")
+def record_issue_view(issue_id):
+    """Upserts a viewed_at timestamp for the calling staff member — powers
+    the admin-only "seen by" list on the issue modal."""
+    username = request.headers.get("X-Gateway-Username", "").strip().lower()
+    if not username:
+        return jsonify({"error": "Authentication required"}), 401
+    try:
+        from datetime import datetime, timezone
+        supabase_req("POST", "/issue_views", data={
+            "issue_id":  issue_id,
+            "username":  username,
+            "viewed_at": datetime.now(timezone.utc).isoformat(),
+        }, params={"on_conflict": "issue_id,username"},
+           extra_headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+    except Exception as exc:
+        current_app.logger.warning("record_issue_view failed for %s/%s: %s", issue_id, username, exc)
+    return jsonify({"ok": True})
+
+
+@issues_bp.get("/api/admin/issues/<issue_id>/viewers")
+def get_issue_viewers(issue_id):
+    """Admin-only: who has opened this issue, most recent first."""
+    username = request.headers.get("X-Gateway-Username", "").strip().lower()
+    if not username:
+        return jsonify({"error": "Authentication required"}), 401
+    try:
+        rows = supabase_req("GET", "/users", params={"username": f"eq.{username}", "select": "is_admin"})
+    except Exception as exc:
+        current_app.logger.error("get_issue_viewers: user lookup failed: %s", exc)
+        return jsonify({"error": "Authentication failed"}), 500
+    if not rows or not rows[0].get("is_admin"):
+        return jsonify({"error": "Admin access required"}), 403
+
+    try:
+        views = supabase_req("GET", "/issue_views", params={
+            "issue_id": f"eq.{issue_id}",
+            "order":    "viewed_at.desc",
+            "select":   "username,viewed_at",
+        }) or []
+    except Exception as exc:
+        current_app.logger.error("get_issue_viewers failed: %s", exc)
+        return jsonify({"error": "Failed to fetch viewers"}), 500
+
+    usernames = [v["username"] for v in views]
+    user_info = {}
+    if usernames:
+        try:
+            urows = supabase_req("GET", "/users", params={
+                "username": f"in.({','.join(usernames)})",
+                "select":   "username,first_name,last_name,display_name,avatar_url",
+            })
+            for u in (urows or []):
+                display = u.get("display_name") or f"{u.get('first_name','')} {u.get('last_name','')}".strip() or u["username"]
+                user_info[u["username"]] = {"display_name": display, "avatar_url": u.get("avatar_url") or ""}
+        except Exception:
+            pass
+    for v in views:
+        info = user_info.get(v["username"], {})
+        v["display_name"] = info.get("display_name") or v["username"]
+        v["avatar_url"]   = info.get("avatar_url") or ""
+    return jsonify(views)
+
+
+@issues_bp.post("/api/admin/issues/<issue_id>/acknowledge")
+def toggle_issue_acknowledge(issue_id):
+    """Management / department heads / admins mark an issue as presented to
+    them. Dept heads only for issues routed to their own department (same
+    access rule as every other issue action)."""
+    username, issue, err = _require_issue_access(issue_id)
+    if err:
+        return jsonify(err[0]), err[1]
+
+    body         = request.get_json(silent=True) or {}
+    acknowledged = bool(body.get("acknowledged"))
+
+    from datetime import datetime, timezone
+    patch = {
+        "acknowledged":    acknowledged,
+        "acknowledged_by": username if acknowledged else None,
+        "acknowledged_at": datetime.now(timezone.utc).isoformat() if acknowledged else None,
+    }
+    try:
+        rows = supabase_req("PATCH", "/issues", data=patch, params={"id": f"eq.{issue_id}"},
+                             extra_headers={"Prefer": "return=representation"})
+    except Exception as exc:
+        current_app.logger.error("toggle_issue_acknowledge failed for %s: %s", issue_id, exc)
+        return jsonify({"error": "Failed to update acknowledgement"}), 500
+    if not rows:
+        return jsonify({"error": "Issue not found"}), 404
+
+    try:
+        supabase_req("POST", "/issue_comments", data={
+            "issue_id": issue_id,
+            "username": username,
+            "comment":  "Acknowledged this issue." if acknowledged else "Removed acknowledgement from this issue.",
+        })
+    except Exception as exc:
+        current_app.logger.warning("toggle_issue_acknowledge: history comment failed: %s", exc)
+
+    return jsonify(rows[0])
 
 
 @issues_bp.get("/api/admin/issues/search")
