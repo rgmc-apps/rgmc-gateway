@@ -15,7 +15,8 @@
    Load after linkify.js (uses its escHtml fallback / linkifyHtml).
    ══════════════════════════════════════════════════════════════ */
 
-const _CE_ALLOWED_TAGS = new Set(['IMG', 'P', 'BR', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'UL', 'OL', 'LI', 'H2', 'H3', 'A', 'SPAN', 'DIV']);
+const _CE_ALLOWED_TAGS = new Set(['IMG', 'P', 'BR', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'UL', 'OL', 'LI', 'H2', 'H3', 'A', 'SPAN', 'DIV',
+  'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH']);
 
 function _ceCleanNode(node) {
   if (node.nodeType === Node.TEXT_NODE) {
@@ -82,6 +83,11 @@ function _ceCleanNode(node) {
     if (m) el.setAttribute('style', `color:${m[1]}`);
   }
 
+  if (tag === 'TABLE') {
+    _ceEnsureTableStyle();
+    el.className = 'ce-table';
+  }
+
   Array.from(node.childNodes).forEach(c => el.appendChild(_ceCleanNode(c)));
   return el;
 }
@@ -95,6 +101,22 @@ function sanitizeRichText(raw) {
   const out = document.createElement('div');
   Array.from(tmp.childNodes).forEach(n => out.appendChild(_ceCleanNode(n)));
   return out.innerHTML;
+}
+
+/* Self-contained table styling — injected once so pasted spreadsheet
+   tables render correctly even on pages that don't load style.css
+   (mirrors the lightbox's self-contained style below). */
+let _ceTableStyleInjected = false;
+function _ceEnsureTableStyle() {
+  if (_ceTableStyleInjected) return;
+  _ceTableStyleInjected = true;
+  const style = document.createElement('style');
+  style.textContent = `
+    .ce-table { border-collapse: collapse; margin: 8px 0; max-width: 100%; display: block; overflow-x: auto; font-size: 13px; }
+    .ce-table th, .ce-table td { border: 1px solid rgba(196,151,42,0.25); padding: 6px 10px; text-align: left; white-space: nowrap; }
+    .ce-table th { background: rgba(196,151,42,0.1); font-weight: 700; }
+  `;
+  document.head.appendChild(style);
 }
 
 /* Public entry point — safe to call on ANY stored comment/description

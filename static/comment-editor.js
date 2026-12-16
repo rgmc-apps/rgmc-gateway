@@ -99,8 +99,8 @@ class CommentEditor {
     writeTab.addEventListener('click', () => this._activate('write'));
     previewTab.addEventListener('click', () => this._activate('preview'));
 
+    ta.addEventListener('paste', e => this._onPaste(e));
     if (this._canUpload) {
-      ta.addEventListener('paste', e => this._onPaste(e));
       ta.addEventListener('dragover', e => e.preventDefault());
       ta.addEventListener('drop', e => this._onDrop(e));
     }
@@ -153,12 +153,22 @@ class CommentEditor {
 
   /* ── Image paste / attach ─────────────────────────────────── */
   _onPaste(event) {
-    const images = Array.from(event.clipboardData?.items || [])
-      .filter(i => i.kind === 'file' && i.type.startsWith('image/'))
-      .map(i => i.getAsFile()).filter(Boolean);
-    if (!images.length) return;
-    event.preventDefault();
-    images.forEach(f => this._insertImage(f));
+    if (this._canUpload) {
+      const images = Array.from(event.clipboardData?.items || [])
+        .filter(i => i.kind === 'file' && i.type.startsWith('image/'))
+        .map(i => i.getAsFile()).filter(Boolean);
+      if (images.length) {
+        event.preventDefault();
+        images.forEach(f => this._insertImage(f));
+        return;
+      }
+    }
+
+    const tableHtml = _ceExtractPastedTable(event.clipboardData);
+    if (tableHtml) {
+      event.preventDefault();
+      this._insertAtCursor(`\n${tableHtml}\n`);
+    }
   }
 
   _onDrop(event) {
@@ -463,6 +473,58 @@ function _ceCaretCoords(ta, pos) {
   const coords = { top: marker.offsetTop, left: marker.offsetLeft, height: marker.offsetHeight || 18 };
   document.body.removeChild(mirror);
   return coords;
+}
+
+/* ── Spreadsheet table paste ───────────────────────────────────
+   Excel/Google Sheets put a <table> on the clipboard as text/html
+   (plus a tab/newline-separated text/plain fallback). We rebuild a
+   bare <table> (no styles/classes carried over) and insert it as
+   literal text, same model as the <img> tags above — comment-render.js
+   recognizes TABLE/TR/TD/TH and renders it for real. */
+function _ceEsc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function _ceTableHtml(rows) {
+  const cols = Math.max(...rows.map(r => r.length));
+  const body = rows.map((r, i) => {
+    const tag   = i === 0 ? 'th' : 'td'; // shortcut: always treats the first row as a header
+    const cells = Array.from({ length: cols }, (_, c) => `<${tag}>${_ceEsc(r[c] ?? '')}</${tag}>`).join('');
+    return `<tr>${cells}</tr>`;
+  }).join('');
+  return `<table>${body}</table>`;
+}
+
+function _ceBuildTableFromHtml(html) {
+  const doc   = new DOMParser().parseFromString(html, 'text/html');
+  const table = doc.querySelector('table');
+  if (!table) return null;
+  const rows = Array.from(table.querySelectorAll('tr'))
+    .map(tr => Array.from(tr.children)
+      .filter(c => c.tagName === 'TD' || c.tagName === 'TH')
+      .map(c => c.textContent.replace(/\s+/g, ' ').trim()))
+    .filter(r => r.length);
+  if (rows.length < 1) return null;
+  const totalCells = rows.reduce((n, r) => n + r.length, 0);
+  if (rows.length < 2 && totalCells < 2) return null; // single-cell paste — a table adds nothing
+  return _ceTableHtml(rows);
+}
+
+function _ceBuildTableFromTsv(text) {
+  const lines = text.replace(/\r\n/g, '\n').split('\n').filter(l => l.length);
+  if (lines.length < 2 || !lines.every(l => l.includes('\t'))) return null;
+  return _ceTableHtml(lines.map(l => l.split('\t').map(c => c.trim())));
+}
+
+function _ceExtractPastedTable(clipboardData) {
+  if (!clipboardData) return null;
+  const html = clipboardData.getData('text/html');
+  if (html && /<table[\s>]/i.test(html)) {
+    const built = _ceBuildTableFromHtml(html);
+    if (built) return built;
+  }
+  const text = clipboardData.getData('text/plain');
+  return text ? _ceBuildTableFromTsv(text) : null;
 }
 
 function _ceImageDims(file) {
