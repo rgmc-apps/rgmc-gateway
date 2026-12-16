@@ -1288,6 +1288,7 @@
                   <option value="done">Done</option>
                   <option value="cancelled">Cancelled</option>
                 </select>
+                <span id="epicModalStatusBadge" class="epic-status-badge" style="display:none;"></span>
               </div>
               <div class="form-group epic-active-group">
                 <label class="form-label">Visibility</label>
@@ -1296,6 +1297,19 @@
                   <label class="form-label form-label-inline" for="epicIsActive">Mark as active</label>
                 </div>
               </div>
+            </div>
+            <div id="epicModalApprovalBanner" class="epic-approval-banner" style="display:none;">
+              <div class="epic-approval-banner-text">
+                <strong>Awaiting approval</strong> &mdash; this epic needs an admin or management sign-off before work can begin.
+              </div>
+              <div class="epic-approval-banner-actions">
+                <button type="button" class="btn-epic-disapprove" onclick="disapproveEpic(_editingEpicId)">Disapprove</button>
+                <button type="button" class="btn-epic-approve" onclick="approveEpic(_editingEpicId)">Approve</button>
+              </div>
+            </div>
+            <div id="epicModalApprovalDecision" class="epic-approval-decision" style="display:none;"></div>
+            <div id="epicModalAckRow" class="epic-ack-row" style="display:none;">
+              <button type="button" class="epic-ack-toggle" id="epicModalAckToggle" onclick="toggleEpicAck(_editingEpicId)"></button>
             </div>
             <div class="form-group">
               <label class="form-label">Systems <span class="form-label-hint">(optional)</span></label>

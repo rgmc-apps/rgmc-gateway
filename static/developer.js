@@ -4253,7 +4253,69 @@ async function quickChangeEpicStatus(epicId, newStatus, event) {
   }
 }
 
-/* ── Epic approval (admins / management) ── */
+/* ── Epic approval (admins / management) ──
+   Shared by the full epic page (#epicPageView) and the Edit Epic modal
+   (#epicDetailModal) — same status/approval/acknowledge state, rendered
+   into two different sets of element ids. */
+function _renderEpicApprovalBits(epic, ids) {
+  const bannerEl   = document.getElementById(ids.banner);
+  const decisionEl = document.getElementById(ids.decision);
+  const ackRowEl   = document.getElementById(ids.ackRow);
+  const ackBtnEl   = document.getElementById(ids.ackBtn);
+
+  if (bannerEl) bannerEl.style.display = (epic?.epic_status === 'for_approval' && _isApprover()) ? '' : 'none';
+
+  if (decisionEl) {
+    if (epic?.approved_by) {
+      const decided = EPIC_STATUS_LABEL[epic.epic_status] || epic.epic_status;
+      const decidedByName = _members[epic.approved_by]?.displayName || epic.approved_by;
+      decisionEl.innerHTML = `
+        <span class="epic-approval-decision-line">${escHtml(decided)} by <strong>${escHtml(decidedByName)}</strong> on ${fmtDate(epic.approval_processed_at)}</span>
+        ${epic.approval_remarks ? `<span class="epic-approval-decision-remarks">&ldquo;${escHtml(epic.approval_remarks)}&rdquo;</span>` : ''}`;
+      decisionEl.style.display = '';
+    } else {
+      decisionEl.innerHTML = '';
+      decisionEl.style.display = 'none';
+    }
+  }
+
+  if (ackRowEl && ackBtnEl) {
+    ackRowEl.style.display = (epic && _isApprover()) ? '' : 'none';
+    if (epic?.acknowledged) {
+      const ackByName = _members[epic.acknowledged_by]?.displayName || epic.acknowledged_by;
+      ackBtnEl.className   = 'epic-ack-toggle epic-ack-toggle--yes';
+      ackBtnEl.textContent = `✓ Acknowledged${ackByName ? ' by ' + ackByName : ''}`;
+    } else {
+      ackBtnEl.className   = 'epic-ack-toggle epic-ack-toggle--no';
+      ackBtnEl.textContent = 'Mark as Acknowledged';
+    }
+  }
+}
+
+const _EPIC_PAGE_APPROVAL_IDS  = { banner: 'epicApprovalBanner', decision: 'epicApprovalDecision', ackRow: 'epicAckRow', ackBtn: 'epicAckToggle' };
+const _EPIC_MODAL_APPROVAL_IDS = { banner: 'epicModalApprovalBanner', decision: 'epicModalApprovalDecision', ackRow: 'epicModalAckRow', ackBtn: 'epicModalAckToggle' };
+
+// Edit Epic modal: the Status <select> has no for_approval/rejected option,
+// so for those statuses it's swapped for a read-only badge — editing one
+// without this would otherwise save an empty, DB-constraint-violating
+// epic_status (see saveEpic's statusHidden check).
+function _setEpicModalStatusDisplay(epic) {
+  const statusSelectEl = document.getElementById('epicStatus');
+  const statusBadgeEl  = document.getElementById('epicModalStatusBadge');
+  const pendingOrRejected = epic && (epic.epic_status === 'for_approval' || epic.epic_status === 'rejected');
+  if (statusSelectEl) {
+    statusSelectEl.value = epic?.epic_status ?? 'planning';
+    statusSelectEl.style.display = pendingOrRejected ? 'none' : '';
+  }
+  if (statusBadgeEl) {
+    statusBadgeEl.style.display = pendingOrRejected ? '' : 'none';
+    if (pendingOrRejected) {
+      statusBadgeEl.textContent = EPIC_STATUS_LABEL[epic.epic_status] || epic.epic_status;
+      statusBadgeEl.className   = `epic-status-badge ${EPIC_STATUS_CLS[epic.epic_status] || 'es-planning'}`;
+    }
+  }
+}
+
 async function _decideEpic(epicIdArg, action, promptLabel) {
   const epicId = epicIdArg || _epicPageId;
   const epic   = _epics.find(e => e.epic_id === epicId);
@@ -4274,6 +4336,10 @@ async function _decideEpic(epicIdArg, action, promptLabel) {
     if (idx !== -1) _epics[idx] = saved;
     renderEpicsView();
     if (_epicPageId === epicId) _populateEpicPage(saved);
+    if (_editingEpicId === epicId) {
+      _setEpicModalStatusDisplay(saved);
+      _renderEpicApprovalBits(saved, _EPIC_MODAL_APPROVAL_IDS);
+    }
     showToast(action === 'approve' ? 'Epic approved' : 'Epic disapproved');
   } catch (err) {
     showToast(`Failed: ${err.message}`);
@@ -4293,11 +4359,12 @@ async function openEpicModal(epicIdOrNull) {
     ? `Created ${fmtDate(epic.date_created)}`
     : 'Fill in the details below';
   document.getElementById('epicName').value   = epic?.epic_name        ?? '';
-  document.getElementById('epicStatus').value = epic?.epic_status      ?? 'planning';
   // New epics always start "For Approval" server-side regardless of this
   // field, so there's nothing useful to show while creating one.
   document.getElementById('epicStatusGroup').style.display = epic ? '' : 'none';
   document.getElementById('epicFormMetaRow').classList.toggle('epic-form-meta-row--single', !epic);
+  _setEpicModalStatusDisplay(epic);
+  _renderEpicApprovalBits(epic, _EPIC_MODAL_APPROVAL_IDS);
   document.getElementById('epicDesc').value   = epic?.epic_description ?? '';
   document.getElementById('epicIsActive').checked = epic?.is_active !== false;
   document.getElementById('epicReporterName').value  = epic?.reporter_name  ?? '';
@@ -4436,9 +4503,13 @@ async function saveEpic() {
   }
 
   const wasNew = !_editingEpicId;
+  // Status select is hidden for for_approval/rejected epics (see
+  // _setEpicModalStatusDisplay) — omit epic_status entirely rather than
+  // sending its stale/blank value, which the DB's check constraint rejects.
+  const statusHidden = document.getElementById('epicStatus').style.display === 'none';
   const payload = {
     epic_name:        name,
-    epic_status:      document.getElementById('epicStatus').value,
+    ...(statusHidden ? {} : { epic_status: document.getElementById('epicStatus').value }),
     epic_description: document.getElementById('epicDesc').value.trim() || null,
     system_ids:       _getSelectedEpicSystemIds(),
     participants:     _getSelectedEpicParticipants(),
@@ -4479,12 +4550,15 @@ async function saveEpic() {
       document.getElementById('epicDeleteBtn').style.display  = '';
       document.getElementById('epicAddItemBtn').style.display = '';
       document.getElementById('epicItemsList').innerHTML      = '<div class="dlt-empty">No items linked to this epic yet.</div>';
+      document.getElementById('epicStatusGroup').style.display = '';
     } else {
       const idx = _epics.findIndex(e => e.epic_id === saved.epic_id);
       if (idx !== -1) _epics[idx] = saved;
       _refreshEpicItems(saved.epic_id);
       if (_epicPageId === saved.epic_id) _populateEpicPage(saved);
     }
+    _setEpicModalStatusDisplay(saved);
+    _renderEpicApprovalBits(saved, _EPIC_MODAL_APPROVAL_IDS);
 
     // Refresh epic select in item form if it's open
     const epicSel = document.getElementById('itemEpic');
@@ -4736,56 +4810,27 @@ function _populateEpicPage(epic) {
   if (spEl)      { spEl.innerHTML = '';   spEl.style.display = 'none'; }
 
   // Approval banner (pending, admins/management only) + decision audit trail
-  const bannerEl = document.getElementById('epicApprovalBanner');
-  if (bannerEl) bannerEl.style.display = (epic.epic_status === 'for_approval' && _isApprover()) ? '' : 'none';
-
-  const decisionEl = document.getElementById('epicApprovalDecision');
-  if (decisionEl) {
-    if (epic.approved_by) {
-      const decided = EPIC_STATUS_LABEL[epic.epic_status] || epic.epic_status;
-      const decidedByName = _members[epic.approved_by]?.displayName || epic.approved_by;
-      decisionEl.innerHTML = `
-        <span class="epic-approval-decision-line">${escHtml(decided)} by <strong>${escHtml(decidedByName)}</strong> on ${fmtDate(epic.approval_processed_at)}</span>
-        ${epic.approval_remarks ? `<span class="epic-approval-decision-remarks">&ldquo;${escHtml(epic.approval_remarks)}&rdquo;</span>` : ''}`;
-      decisionEl.style.display = '';
-    } else {
-      decisionEl.innerHTML = '';
-      decisionEl.style.display = 'none';
-    }
-  }
-
-  // Acknowledged (admins / management) — sits alongside the approval decision
-  const ackRowEl = document.getElementById('epicAckRow');
-  const ackBtnEl = document.getElementById('epicAckToggle');
-  if (ackRowEl && ackBtnEl) {
-    ackRowEl.style.display = _isApprover() ? '' : 'none';
-    if (epic.acknowledged) {
-      const ackByName = _members[epic.acknowledged_by]?.displayName || epic.acknowledged_by;
-      ackBtnEl.className   = 'epic-ack-toggle epic-ack-toggle--yes';
-      ackBtnEl.textContent = `✓ Acknowledged${ackByName ? ' by ' + ackByName : ''}`;
-    } else {
-      ackBtnEl.className   = 'epic-ack-toggle epic-ack-toggle--no';
-      ackBtnEl.textContent = 'Mark as Acknowledged';
-    }
-  }
+  // + acknowledged state — shared with the Edit Epic modal, see _renderEpicApprovalBits.
+  _renderEpicApprovalBits(epic, _EPIC_PAGE_APPROVAL_IDS);
 }
 
-async function toggleEpicAck() {
-  const epic = _epics.find(e => e.epic_id === _epicPageId);
+async function toggleEpicAck(epicIdArg) {
+  const epicId = epicIdArg || _epicPageId;
+  const epic = _epics.find(e => e.epic_id === epicId);
   if (!epic) return;
   const next = !epic.acknowledged;
   try {
-    const res = await fetch(`/api/dev/epics/${encodeURIComponent(_epicPageId)}/acknowledge`, {
+    const res = await fetch(`/api/dev/epics/${encodeURIComponent(epicId)}/acknowledge`, {
       method:  'POST',
       headers: { ...authHeaders(), 'Content-Type': 'application/json' },
       body:    JSON.stringify({ acknowledged: next }),
     });
     if (!res.ok) throw new Error((await res.json()).error || 'Failed to update');
     const saved = await res.json();
-    const idx = _epics.findIndex(e => e.epic_id === _epicPageId);
+    const idx = _epics.findIndex(e => e.epic_id === epicId);
     if (idx !== -1) _epics[idx] = saved;
-    _populateEpicPage(saved);
-    _loadEpicComments(_epicPageId);
+    if (_epicPageId === epicId) { _populateEpicPage(saved); _loadEpicComments(epicId); }
+    if (_editingEpicId === epicId) _renderEpicApprovalBits(saved, _EPIC_MODAL_APPROVAL_IDS);
     showToast(next ? 'Epic acknowledged.' : 'Acknowledgement removed.');
   } catch (err) {
     showToast(`Failed: ${err.message}`);
