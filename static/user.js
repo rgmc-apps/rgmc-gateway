@@ -729,7 +729,7 @@ async function postIssComment() {
   if (!comment || !_currentIssue) return;
 
   const btn = document.querySelector('#issueDetailModal .iss-comment-submit');
-  if (btn) btn.disabled = true;
+  setBtnLoading(btn, true, 'Posting…');
   try {
     const res = await fetch(`/api/issues/${encodeURIComponent(_currentIssue.id)}/comments`, {
       method:  'POST',
@@ -742,7 +742,7 @@ async function postIssComment() {
   } catch (err) {
     showToast(err.message);
   } finally {
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
   }
 }
 
@@ -1134,10 +1134,20 @@ function renderTaskBoard() {
 }
 
 
+function _utListFiltered() {
+  const search = (document.getElementById('utListSearch')?.value || '').toLowerCase().trim();
+  let activeTasks = _tasks.filter(t => !_utIsTerminal(t.status));
+  if (search) activeTasks = activeTasks.filter(t =>
+    (t.title || '').toLowerCase().includes(search) ||
+    (t.assigned_to || '').toLowerCase().includes(search) ||
+    (t.created_by || '').toLowerCase().includes(search));
+  return activeTasks;
+}
+
 function renderTaskList() {
   const tbody = document.getElementById('utListBody');
   if (!tbody) return;
-  const activeTasks = _tasks.filter(t => !_utIsTerminal(t.status));
+  const activeTasks = _utListFiltered();
   if (!activeTasks.length) {
     tbody.innerHTML = '<tr><td colspan="6" class="dlt-empty">No active tasks.</td></tr>';
     return;
@@ -1170,6 +1180,72 @@ function renderTaskList() {
       </td>
     </tr>`;
   }).join('');
+}
+
+function utListExportPDF() {
+  const tasks  = _utListFiltered();
+  const search = (document.getElementById('utListSearch')?.value || '').trim();
+  const now    = new Date();
+  const reportDate = now.toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+  const rows = tasks.map((t, i) => {
+    const color = _utStatusColor(t.status);
+    return `<tr style="background:${i % 2 === 0 ? '#fff' : '#f9fafb'}">
+      <td style="padding:7px 10px;border-bottom:1px solid #e5e7eb;font-size:12px;max-width:260px">${escHtml(t.title || '—')}</td>
+      <td style="padding:7px 10px;border-bottom:1px solid #e5e7eb;text-align:center">
+        <span style="display:inline-block;padding:2px 8px;border-radius:9px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;background:${color}20;color:${color}">${escHtml(_utStatusLabel(t.status))}</span>
+      </td>
+      <td style="padding:7px 10px;border-bottom:1px solid #e5e7eb;font-size:11px;white-space:nowrap">${escHtml(t.assigned_to || '—')}</td>
+      <td style="padding:7px 10px;border-bottom:1px solid #e5e7eb;font-size:11px;white-space:nowrap;color:#6b7280">${t.due_date ? escHtml(fmtDate(t.due_date)) : '—'}</td>
+      <td style="padding:7px 10px;border-bottom:1px solid #e5e7eb;font-size:11px;white-space:nowrap">${escHtml(t.created_by || '—')}</td>
+    </tr>`;
+  }).join('');
+
+  const html = `<!DOCTYPE html>
+<html><head><meta charset="UTF-8">
+<title>Team Tasks Report — RGMC Group</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', sans-serif; color: #111827; background: #fff; padding: 32px 40px; }
+  @media print { body { padding: 16px 20px; } .no-print { display: none; } }
+</style>
+</head><body>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #c8a84b;padding-bottom:18px;margin-bottom:24px">
+  <div>
+    <div style="font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#c8a84b;margin-bottom:4px">RGMC Group</div>
+    <h1 style="font-size:22px;font-weight:700;color:#111827">Team Tasks Report</h1>
+    ${search ? `<div style="margin-top:6px"><span style="display:inline-block;padding:2px 9px;background:#f3f0e8;border:1px solid #c8a84b40;border-radius:9px;font-size:10px;font-weight:600;color:#7a6830">Search: "${escHtml(search)}"</span></div>` : ''}
+  </div>
+  <div style="text-align:right">
+    <div style="font-size:11px;color:#6b7280">Generated</div>
+    <div style="font-size:12px;font-weight:600;color:#374151">${reportDate}</div>
+    <div style="font-size:11px;color:#6b7280;margin-top:4px">${tasks.length} task${tasks.length !== 1 ? 's' : ''} total</div>
+  </div>
+</div>
+<table style="width:100%;border-collapse:collapse;font-size:12px">
+  <thead>
+    <tr style="background:#f9fafb">
+      <th style="padding:9px 10px;text-align:left;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#6b7280;border-bottom:2px solid #e5e7eb">Title</th>
+      <th style="padding:9px 10px;text-align:center;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#6b7280;border-bottom:2px solid #e5e7eb">Status</th>
+      <th style="padding:9px 10px;text-align:left;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#6b7280;border-bottom:2px solid #e5e7eb">Assigned To</th>
+      <th style="padding:9px 10px;text-align:left;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#6b7280;border-bottom:2px solid #e5e7eb">Due Date</th>
+      <th style="padding:9px 10px;text-align:left;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#6b7280;border-bottom:2px solid #e5e7eb">Created By</th>
+    </tr>
+  </thead>
+  <tbody>${rows}</tbody>
+</table>
+${tasks.length === 0 ? '<div style="text-align:center;padding:40px;color:#9ca3af;font-size:14px">No active tasks match the current search.</div>' : ''}
+<div style="margin-top:32px;padding-top:14px;border-top:1px solid #e5e7eb;display:flex;justify-content:space-between;align-items:center">
+  <div style="font-size:10px;color:#9ca3af">RGMC Group — Confidential</div>
+  <button class="no-print" onclick="window.print()" style="padding:8px 18px;background:#c8a84b;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer">Print / Save PDF</button>
+</div>
+</body></html>`;
+
+  const win = window.open('', '_blank');
+  win.document.write(html);
+  win.document.close();
+  setTimeout(() => win.print(), 600);
 }
 
 function renderPastTasks() {

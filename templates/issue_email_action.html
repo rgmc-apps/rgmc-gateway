@@ -109,6 +109,16 @@
       margin: 0 auto 16px;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
+    .btn-inline-spinner {
+      display: inline-block;
+      width: 12px; height: 12px;
+      border: 2px solid currentColor;
+      border-top-color: transparent;
+      border-radius: 50%;
+      opacity: 0.85;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+    }
 
     .card {
       width: 100%;
@@ -349,6 +359,7 @@
   </div>
 
   <script src="/static/linkify.js"></script>
+  <script src="/static/btn-loading.js"></script>
   <script src="/static/comment-render.js"></script>
   <script>
     const TOKEN = {{ token | tojson }};
@@ -514,7 +525,7 @@
       if (!comment) { setMsg('commentMsg', 'Comment cannot be empty.', true); return; }
 
       const btn = document.getElementById('commentBtn');
-      btn.disabled = true;
+      setBtnLoading(btn, true, 'Posting…');
       setMsg('commentMsg', '', false);
       try {
         const res = await fetch(`/api/public/issues/act/${TOKEN}/comment`, {
@@ -523,14 +534,14 @@
           body: JSON.stringify({ comment }),
         });
         const data = await res.json();
-        if (!res.ok) { setMsg('commentMsg', data.error || 'Failed to post comment.', true); btn.disabled = false; return; }
+        if (!res.ok) { setMsg('commentMsg', data.error || 'Failed to post comment.', true); return; }
         document.getElementById('commentText').value = '';
         setMsg('commentMsg', 'Comment posted.', false);
         loadComments();
       } catch (e) {
         setMsg('commentMsg', 'Something went wrong. Please try again.', true);
       } finally {
-        btn.disabled = false;
+        setBtnLoading(btn, false);
       }
     }
 

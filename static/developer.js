@@ -5108,6 +5108,8 @@ async function postEpicComment() {
     return;
   }
 
+  const btn = document.getElementById('epicCommentSubmitBtn');
+  setBtnLoading(btn, true, 'Posting…');
   try {
     const res = await fetch(`/api/dev/epics/${encodeURIComponent(_epicPageId)}/comments`, {
       method:  'POST',
@@ -5122,6 +5124,8 @@ async function postEpicComment() {
     _renderEpicComments();
   } catch (err) {
     if (errEl) { errEl.style.display = ''; errMsg.textContent = err.message; }
+  } finally {
+    setBtnLoading(btn, false);
   }
 }
 

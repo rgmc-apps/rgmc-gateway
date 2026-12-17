@@ -3609,7 +3609,7 @@ async function postIssueComment() {
   if (!comment || !_editingIssueId) return;
 
   const btn = document.querySelector('#issueModal .iss-comment-submit');
-  if (btn) btn.disabled = true;
+  setBtnLoading(btn, true, 'Posting…');
   try {
     const res = await fetch(`/api/issues/${encodeURIComponent(_editingIssueId)}/comments`, {
       method:  'POST',
@@ -3622,7 +3622,7 @@ async function postIssueComment() {
   } catch (err) {
     showToast(err.message);
   } finally {
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
   }
 }
 
@@ -4738,6 +4738,8 @@ async function postDiscComment() {
     if (errEl) { errEl.style.display = ''; errMsg.textContent = 'Comment cannot be empty.'; }
     return;
   }
+  const btn = document.getElementById('discCommentSubmitBtn');
+  setBtnLoading(btn, true, 'Posting…');
   try {
     const res = await fetch(`/api/discussions/${encodeURIComponent(_editingDiscId)}/comments`, {
       method:  'POST',
@@ -4750,6 +4752,8 @@ async function postDiscComment() {
     await _loadDiscComments(_editingDiscId);
   } catch (err) {
     if (errEl) { errEl.style.display = ''; errMsg.textContent = err.message; }
+  } finally {
+    setBtnLoading(btn, false);
   }
 }
 

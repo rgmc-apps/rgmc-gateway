@@ -83,6 +83,7 @@ let _tasks              = [];
 let _members            = {};
 let _taskEditingId      = null;
 let _taskFilter         = 'all';
+let _taskViewMode       = 'kanban';
 let _taskDoneRemarksCallback = null;
 let _taskActionsCache        = null;
 let _taskResPendingFiles     = [];
@@ -93,6 +94,18 @@ function setTaskFilter(f) {
     btn.classList.toggle('active', btn.dataset.filter === f);
   });
   renderTaskBoard();
+}
+
+function setTaskViewMode(mode) {
+  _taskViewMode = mode;
+  document.querySelectorAll('[data-task-view]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.taskView === mode);
+  });
+  const kanbanWrap = document.getElementById('task-kanban-wrap');
+  const listView   = document.getElementById('task-list-view');
+  if (kanbanWrap) kanbanWrap.style.display = mode === 'kanban' ? '' : 'none';
+  if (listView)   listView.style.display   = mode === 'list'   ? '' : 'none';
+  if (mode === 'list') renderTaskListView();
 }
 
 /* ── Profile dropdown ── */
@@ -487,6 +500,116 @@ function renderTaskBoard() {
          </div>`;
   });
   updateColArcs(counts);
+  if (_taskViewMode === 'list') renderTaskListView();
+}
+
+function _taskListFiltered() {
+  const me     = loadSession()?.username || '';
+  const search = (document.getElementById('taskListSearch')?.value || '').toLowerCase().trim();
+  let visible = _taskFilter === 'mine' ? _tasks.filter(t => t.created_by === me) : _tasks.slice();
+  if (search) visible = visible.filter(t =>
+    (t.task_name || '').toLowerCase().includes(search) ||
+    (t.task_type || '').toLowerCase().includes(search));
+  return visible;
+}
+
+function renderTaskListView() {
+  const tbody = document.getElementById('taskListBody');
+  if (!tbody) return;
+  const tasks = _taskListFiltered();
+  if (!tasks.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="dlt-empty">No tasks match the current filters.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = tasks.map(t => {
+    const id     = escHtml(t.id);
+    const color  = _statusColor(t.status);
+    return `<tr class="dlt-row" onclick="openTaskDetailModal('${id}')" style="cursor:pointer;" title="Edit task">
+      <td class="dlt-td dlt-th-title">
+        <span class="ut-list-title">${escHtml(t.task_name)}</span>
+        ${t.description ? `<span class="ut-list-desc">${escHtml(_descPreview(t.description, 60))}</span>` : ''}
+      </td>
+      <td class="dlt-td">
+        <span class="ut-list-status-dot" style="background:${escHtml(color)};width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:4px;vertical-align:middle;"></span>
+        <span class="ut-list-status-label">${escHtml(_statusLabel(t.status))}</span>
+      </td>
+      <td class="dlt-td">${t.task_type ? escHtml(t.task_type) : '—'}</td>
+      <td class="dlt-td">${t.created_by ? escHtml(t.created_by) : '—'}</td>
+      <td class="dlt-td">${t.start_date ? escHtml(fmtDate(t.start_date)) : '—'}</td>
+      <td class="dlt-td">${t.estimated_end_date ? escHtml(fmtDate(t.estimated_end_date)) : '—'}</td>
+    </tr>`;
+  }).join('');
+}
+
+function taskListExportPDF() {
+  const tasks  = _taskListFiltered();
+  const search = (document.getElementById('taskListSearch')?.value || '').trim();
+  const now    = new Date();
+  const reportDate = now.toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+  const rows = tasks.map((t, i) => {
+    const color = _statusColor(t.status);
+    return `<tr style="background:${i % 2 === 0 ? '#fff' : '#f9fafb'}">
+      <td style="padding:7px 10px;border-bottom:1px solid #e5e7eb;font-size:12px;max-width:260px">${escHtml(t.task_name || '—')}</td>
+      <td style="padding:7px 10px;border-bottom:1px solid #e5e7eb;text-align:center">
+        <span style="display:inline-block;padding:2px 8px;border-radius:9px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;background:${color}20;color:${color}">${escHtml(_statusLabel(t.status))}</span>
+      </td>
+      <td style="padding:7px 10px;border-bottom:1px solid #e5e7eb;font-size:11px;white-space:nowrap">${escHtml(t.task_type || '—')}</td>
+      <td style="padding:7px 10px;border-bottom:1px solid #e5e7eb;font-size:11px;white-space:nowrap">${escHtml(t.created_by || '—')}</td>
+      <td style="padding:7px 10px;border-bottom:1px solid #e5e7eb;font-size:11px;white-space:nowrap;color:#6b7280">${t.start_date ? escHtml(fmtDate(t.start_date)) : '—'}</td>
+      <td style="padding:7px 10px;border-bottom:1px solid #e5e7eb;font-size:11px;white-space:nowrap;color:#6b7280">${t.estimated_end_date ? escHtml(fmtDate(t.estimated_end_date)) : '—'}</td>
+    </tr>`;
+  }).join('');
+
+  const html = `<!DOCTYPE html>
+<html><head><meta charset="UTF-8">
+<title>Tasks Board Report — RGMC Group</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', sans-serif; color: #111827; background: #fff; padding: 32px 40px; }
+  @media print { body { padding: 16px 20px; } .no-print { display: none; } }
+</style>
+</head><body>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #c8a84b;padding-bottom:18px;margin-bottom:24px">
+  <div>
+    <div style="font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#c8a84b;margin-bottom:4px">RGMC Group</div>
+    <h1 style="font-size:22px;font-weight:700;color:#111827">Tasks Board Report</h1>
+    <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">
+      ${_taskFilter === 'mine' ? '<span style="display:inline-block;padding:2px 9px;background:#f3f0e8;border:1px solid #c8a84b40;border-radius:9px;font-size:10px;font-weight:600;color:#7a6830">My Tasks</span>' : ''}
+      ${search ? `<span style="display:inline-block;padding:2px 9px;background:#f3f0e8;border:1px solid #c8a84b40;border-radius:9px;font-size:10px;font-weight:600;color:#7a6830">Search: "${escHtml(search)}"</span>` : ''}
+    </div>
+  </div>
+  <div style="text-align:right">
+    <div style="font-size:11px;color:#6b7280">Generated</div>
+    <div style="font-size:12px;font-weight:600;color:#374151">${reportDate}</div>
+    <div style="font-size:11px;color:#6b7280;margin-top:4px">${tasks.length} task${tasks.length !== 1 ? 's' : ''} total</div>
+  </div>
+</div>
+<table style="width:100%;border-collapse:collapse;font-size:12px">
+  <thead>
+    <tr style="background:#f9fafb">
+      <th style="padding:9px 10px;text-align:left;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#6b7280;border-bottom:2px solid #e5e7eb">Task Name</th>
+      <th style="padding:9px 10px;text-align:center;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#6b7280;border-bottom:2px solid #e5e7eb">Status</th>
+      <th style="padding:9px 10px;text-align:left;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#6b7280;border-bottom:2px solid #e5e7eb">Type</th>
+      <th style="padding:9px 10px;text-align:left;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#6b7280;border-bottom:2px solid #e5e7eb">Created By</th>
+      <th style="padding:9px 10px;text-align:left;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#6b7280;border-bottom:2px solid #e5e7eb">Start</th>
+      <th style="padding:9px 10px;text-align:left;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#6b7280;border-bottom:2px solid #e5e7eb">Est. End</th>
+    </tr>
+  </thead>
+  <tbody>${rows}</tbody>
+</table>
+${tasks.length === 0 ? '<div style="text-align:center;padding:40px;color:#9ca3af;font-size:14px">No tasks match the current filters.</div>' : ''}
+<div style="margin-top:32px;padding-top:14px;border-top:1px solid #e5e7eb;display:flex;justify-content:space-between;align-items:center">
+  <div style="font-size:10px;color:#9ca3af">RGMC Group — Confidential</div>
+  <button class="no-print" onclick="window.print()" style="padding:8px 18px;background:#c8a84b;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer">Print / Save PDF</button>
+</div>
+</body></html>`;
+
+  const win = window.open('', '_blank');
+  win.document.write(html);
+  win.document.close();
+  setTimeout(() => win.print(), 600);
 }
 
 function renderTaskCard(task, idx = 0) {

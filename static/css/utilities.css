@@ -45,6 +45,20 @@
   flex-shrink: 0;
 }
 
+/* Small inline spinner for busy buttons (e.g. "Post Comment" while saving) */
+.btn-inline-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  opacity: 0.85;
+  animation: spin 0.7s linear infinite;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
 /* ── Animations ── */
 @keyframes spin  { to { transform: rotate(360deg); } }
 @keyframes pulse {

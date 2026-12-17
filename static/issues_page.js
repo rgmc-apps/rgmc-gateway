@@ -1886,7 +1886,7 @@ async function ipPostIssueComment() {
   const comment = (input?.value || '').trim();
   if (!comment || !_ipEditingIssueId) return;
   const btn = document.getElementById('ipIssCommentSubmitBtn');
-  if (btn) btn.disabled = true;
+  setBtnLoading(btn, true, 'Posting…');
   try {
     const res = await fetch(`/api/issues/${encodeURIComponent(_ipEditingIssueId)}/comments`, {
       method:  'POST',
@@ -1899,7 +1899,7 @@ async function ipPostIssueComment() {
   } catch (err) {
     showToast(err.message);
   } finally {
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
   }
 }
 

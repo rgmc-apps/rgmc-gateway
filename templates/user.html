@@ -259,6 +259,16 @@
 
       <!-- List view (active tasks: open + ongoing) -->
       <div id="ut-list-view" style="display:none;">
+        <div class="dev-list-toolbar">
+          <div class="dev-list-search-wrap">
+            <svg class="dev-list-search-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="utListSearch" class="dev-list-search" type="search" placeholder="Search title, assignee…" oninput="renderTaskList()">
+          </div>
+          <button class="iss-export-pdf-btn" onclick="utListExportPDF()" title="Export the active task list as PDF">
+            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Export PDF
+          </button>
+        </div>
         <div class="dev-list-table-wrap">
           <table class="dev-list-table">
             <thead>
@@ -813,6 +823,7 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <script src="/static/theme.js"></script>
   <script src="/static/linkify.js"></script>
+  <script src="/static/btn-loading.js"></script>
   <script src="/static/comment-render.js"></script>
   <script src="/static/comment-editor.js"></script>
   <script src="/static/user-hovercard.js"></script>

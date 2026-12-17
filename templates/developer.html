@@ -617,7 +617,7 @@
                 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
                 <span id="epicCommentErrorMsg"></span>
               </div>
-              <button type="button" class="btn-modal-submit" onclick="postEpicComment()">
+              <button type="button" id="epicCommentSubmitBtn" class="btn-modal-submit" onclick="postEpicComment()">
                 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
                 Post
               </button>
@@ -1654,6 +1654,7 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <script src="/static/theme.js"></script>
   <script src="/static/linkify.js"></script>
+  <script src="/static/btn-loading.js"></script>
   <script src="/static/comment-render.js"></script>
   <script src="/static/comment-editor.js"></script>
   <script src="/static/user-hovercard.js"></script>

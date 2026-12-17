@@ -1174,6 +1174,8 @@ async function postDiscViewComment() {
   const comment = (input?.value || '').trim();
   errEl.style.display = 'none';
   if (!comment) { errEl.textContent = 'Comment cannot be empty.'; errEl.style.display = ''; return; }
+  const btn = document.getElementById('discViewCommentSubmitBtn');
+  setBtnLoading(btn, true, 'Posting…');
   try {
     const res = await fetch(`/api/discussions/${encodeURIComponent(_discViewId)}/comments`, {
       method:  'POST',
@@ -1187,6 +1189,8 @@ async function postDiscViewComment() {
   } catch (err) {
     errEl.textContent = err.message;
     errEl.style.display = '';
+  } finally {
+    setBtnLoading(btn, false);
   }
 }
 
