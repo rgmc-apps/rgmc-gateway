@@ -1224,6 +1224,26 @@
             </label>
           </div>
         </div>
+        <!-- Discussion-type spin-off: offered only when this item's type is "Discussion" -->
+        <div class="form-group form-group-full" id="doneSpinOffGroup" style="display:none;">
+          <label class="form-label">Spin Off
+            <span class="form-label-hint">(optional — this item is a Discussion-type item)</span>
+          </label>
+          <div class="sys-type-toggle" style="flex-wrap:wrap;" onclick="_onDoneSpinOffChange(event)">
+            <label class="sys-type-opt active" id="doneSpinOffNoneOpt">
+              <input type="radio" name="doneSpinOff" value="" checked>
+              No follow-up
+            </label>
+            <label class="sys-type-opt" id="doneSpinOffDiscOpt">
+              <input type="radio" name="doneSpinOff" value="discussion" id="doneSpinOffDiscRadio">
+              Create a Discussion
+            </label>
+            <label class="sys-type-opt" id="doneSpinOffEpicOpt">
+              <input type="radio" name="doneSpinOff" value="epic" id="doneSpinOffEpicRadio">
+              Start a new Epic
+            </label>
+          </div>
+        </div>
         <div class="modal-actions">
           <button type="button" class="btn-modal-cancel" onclick="closeDoneRemarksModal()">Cancel</button>
           <button type="button" class="btn-modal-submit" id="devMarkDoneBtn" onclick="confirmMarkDone()">

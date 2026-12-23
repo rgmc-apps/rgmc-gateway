@@ -618,6 +618,61 @@ def dev_promote_item_to_discussion(item_id):
     return jsonify({"success": True, "discussion_id": discussion_id})
 
 
+@developer_bp.post("/api/dev/items/<string:item_id>/promote-epic")
+def dev_promote_item_to_epic(item_id):
+    dev_username, err = _require_developer()
+    if err:
+        return jsonify(err[0]), err[1]
+    try:
+        rows = supabase_req("GET", "/dev_items", params={"id": f"eq.{item_id}", "select": "*"})
+    except Exception as exc:
+        current_app.logger.error("dev_promote_item_to_epic lookup failed: %s", exc)
+        return jsonify({"error": "Failed to fetch item"}), 500
+    if not rows:
+        return jsonify({"error": "Item not found"}), 404
+    item = rows[0]
+    if item.get("epic_id"):
+        return jsonify({"error": "Already linked to an epic"}), 409
+
+    body = request.get_json(silent=True) or {}
+    epic_name = (body.get("title") or "").strip() or item.get("title") or "Untitled"
+    raw_participants = body.get("participants") or []
+    participants = list(dict.fromkeys(p for p in raw_participants if p)) if isinstance(raw_participants, list) else []
+    if item.get("assigned_to") and item["assigned_to"] not in participants:
+        participants.append(item["assigned_to"])
+
+    try:
+        new_epic = supabase_req("POST", "/epics", data={
+            "epic_name":        epic_name,
+            "epic_description": item.get("description"),
+            "epic_status":      "planning",
+            "is_active":        True,
+            "participants":     participants,
+        })
+    except Exception as exc:
+        current_app.logger.error("dev_promote_item_to_epic create failed: %s", exc)
+        return jsonify({"error": "Failed to create epic"}), 500
+
+    epic    = new_epic[0] if new_epic else {}
+    epic_id = epic.get("epic_id")
+    if epic_id:
+        try:
+            supabase_req("PATCH", "/dev_items", data={"epic_id": epic_id}, params={"id": f"eq.{item_id}"})
+        except Exception as exc:
+            current_app.logger.error("dev_promote_item_to_epic link failed: %s", exc)
+        try:
+            item_ref = item.get("dev_item_code") or item_id[:8]
+            supabase_req("POST", "/epic_comments", data={
+                "epic_id":  str(epic_id),
+                "username": dev_username,
+                "comment":  f'Epic created from completed dev item {item_ref} ("{epic_name}"), by {dev_username}.',
+            })
+        except Exception as exc:
+            current_app.logger.warning("dev_promote_item_to_epic comment failed: %s", exc)
+
+    return jsonify({"success": True, "epic_id": epic_id, "epic_code": epic.get("epic_code")})
+
+
 @developer_bp.get("/api/dev/items/archive")
 def dev_get_archive():
     _, err = _require_developer()

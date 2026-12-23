@@ -871,7 +871,49 @@ function closeDashQuickView() {
 }
 
 function _dashStatTile(value, label) {
-  return `<div class="dash-stat-tile"><div class="dash-stat-value">${value}</div><div class="dash-stat-label">${escapeHtml(label)}</div></div>`;
+  return `<div class="dash-stat-tile"><div class="dash-stat-value" data-target="${value}">0</div><div class="dash-stat-label">${escapeHtml(label)}</div></div>`;
+}
+
+function _animateStatValue(el, target) {
+  if (_rm.matches || !target) { el.textContent = target; return; }
+  const duration = 500;
+  const start    = performance.now();
+  function tick(now) {
+    const p      = Math.min((now - start) / duration, 1);
+    const eased  = 1 - Math.pow(1 - p, 3);
+    el.textContent = Math.round(target * eased);
+    if (p < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+function _botAdDismissKey(username) { return `rgmc-bot-ad-dismissed_${username}`; }
+function _isBotAdDismissed(username) { return !!localStorage.getItem(_botAdDismissKey(username)); }
+
+function _dashBotAdTile() {
+  return `<div class="dash-stat-tile dash-stat-tile--bot">
+    <button type="button" class="dash-stat-dismiss" onclick="_dismissBotAdTile(event)" aria-label="Dismiss">&times;</button>
+    <a class="dash-stat-bot-link" href="#" onclick="_openRgmcBotChat(event)">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 0 2 2z"/></svg>
+      <div class="dash-stat-label">RGMC Bot on Teams</div>
+    </a>
+  </div>`;
+}
+
+function _openRgmcBotChat(e) {
+  e.preventDefault();
+  const teamsAppId = document.getElementById('dashStats')?.dataset.teamsAppId;
+  if (!teamsAppId) return;
+  const msg = encodeURIComponent('Hi! Tell me about getting ticket updates here.');
+  window.open(`https://teams.microsoft.com/l/chat/0/0?users=28:${teamsAppId}&message=${msg}`, '_blank', 'noopener');
+}
+
+function _dismissBotAdTile(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  const session = loadSession();
+  if (session?.username) localStorage.setItem(_botAdDismissKey(session.username), '1');
+  e.currentTarget.closest('.dash-stat-tile--bot')?.remove();
 }
 
 async function loadDashboard(session) {
@@ -1024,7 +1066,13 @@ async function loadDashboard(session) {
     if (showDev)   tiles.push(_dashStatTile(devItems.length, 'Dev Items'));
     tiles.push(_dashStatTile(myIssuesArr.length, 'Issues Assigned'));
     tiles.push(_dashStatTile(filedArr.length, 'Issues Filed'));
+    if (statsEl.dataset.teamsAppId && !_isBotAdDismissed(session.username)) {
+      tiles.push(_dashBotAdTile());
+    }
     statsEl.innerHTML = tiles.join('');
+    statsEl.querySelectorAll('.dash-stat-value[data-target]').forEach(el => {
+      _animateStatValue(el, parseInt(el.dataset.target, 10) || 0);
+    });
   }
 }
 
@@ -2298,18 +2346,30 @@ function _applySectionStates() {
 
 const _GW_TABS = ['dashboard', 'systems', 'health', 'changes', 'access'];
 
+const _rm = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 function switchPortalTab(name) {
   if (!_GW_TABS.includes(name)) return;
-  _GW_TABS.forEach(t => {
-    const active = t === name;
-    const panel  = document.getElementById(`gwTabPanel-${t}`);
-    const btn    = document.getElementById(`gwTabBtn-${t}`);
-    if (panel) panel.hidden = !active;
-    if (btn) {
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-selected', String(active));
-    }
-  });
+  const apply = () => {
+    _GW_TABS.forEach(t => {
+      const active = t === name;
+      const panel  = document.getElementById(`gwTabPanel-${t}`);
+      const btn    = document.getElementById(`gwTabBtn-${t}`);
+      if (panel) panel.hidden = !active;
+      if (btn) {
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', String(active));
+      }
+    });
+  };
+  if (!_rm.matches && document.startViewTransition) {
+    document.body.classList.add('vt-switching');
+    document.startViewTransition(apply).finished.finally(() => {
+      document.body.classList.remove('vt-switching');
+    });
+  } else {
+    apply();
+  }
 }
 
 /* ── Init ── */

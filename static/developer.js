@@ -1536,7 +1536,7 @@ async function moveItem(id, newStatus) {
   const needsDoneRemarks = newStatus === 'done' && item.status !== 'done';
   const proceed = (storyPoints) => {
     if (needsDoneRemarks) {
-      openDoneRemarksModal((remarks, actionIds, files) => _execMoveItem(id, newStatus, remarks, actionIds, files, storyPoints));
+      openDoneRemarksModal((remarks, actionIds, files, spinOff) => _execMoveItem(id, newStatus, remarks, actionIds, files, storyPoints, spinOff), item);
     } else {
       _execMoveItem(id, newStatus, null, [], [], storyPoints);
     }
@@ -1549,7 +1549,7 @@ async function moveItem(id, newStatus) {
   }
 }
 
-async function _execMoveItem(id, newStatus, remarks, actionIds = [], files = [], storyPoints = null) {
+async function _execMoveItem(id, newStatus, remarks, actionIds = [], files = [], storyPoints = null, spinOff = '') {
   const item = _items.find(i => i.id === id);
   if (!item) return;
   const patch = { status: newStatus };
@@ -1594,8 +1594,31 @@ async function _execMoveItem(id, newStatus, remarks, actionIds = [], files = [],
       Object.assign(item, patch);
       renderBoard();
     }
+    if (newStatus === 'done' && spinOff) await _spinOffDoneItem(id, spinOff);
   } catch (err) {
     showToast(`Error: ${err.message}`);
+  }
+}
+
+/* ── Spin off a completed Discussion-type item into a Discussion or new Epic ── */
+async function _spinOffDoneItem(itemId, spinOff) {
+  const endpoint = spinOff === 'epic' ? 'promote-epic' : 'promote-discussion';
+  try {
+    const res  = await fetch(`/api/dev/items/${encodeURIComponent(itemId)}/${endpoint}`, {
+      method:  'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body:    JSON.stringify({}),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed');
+    const item = _items.find(i => i.id === itemId);
+    if (item) {
+      if (spinOff === 'epic') item.epic_id = data.epic_id;
+      else item.discussion_id = data.discussion_id;
+    }
+    showToast(spinOff === 'epic' ? `New epic ${data.epic_code || ''} created.` : 'Discussion created.');
+  } catch (err) {
+    showToast(`Could not create ${spinOff === 'epic' ? 'epic' : 'discussion'}: ${err.message}`);
   }
 }
 
@@ -2000,16 +2023,42 @@ function devResRemovePending(i) {
 }
 
 /* ── Mark-Done remarks modal ── */
-async function openDoneRemarksModal(onConfirm) {
+async function openDoneRemarksModal(onConfirm, item) {
   _doneRemarksCallback = onConfirm;
   _devResPendingFiles  = [];
   document.getElementById('doneRemarksText').value = '';
   await _devLoadActions();
   _devRenderActionsGrid();
   _devRenderResAttachPreviews();
+
+  const spinGroup = document.getElementById('doneSpinOffGroup');
+  if (spinGroup) {
+    const showSpinOff = !!item && item.dev_item_type === 'Discussion';
+    spinGroup.style.display = showSpinOff ? '' : 'none';
+    if (showSpinOff) {
+      const discRadio = document.getElementById('doneSpinOffDiscRadio');
+      const epicRadio = document.getElementById('doneSpinOffEpicRadio');
+      if (discRadio) discRadio.disabled = !!item.discussion_id;
+      if (epicRadio) epicRadio.disabled = !!item.epic_id;
+      spinGroup.querySelectorAll('.sys-type-opt').forEach(o => o.classList.remove('active'));
+      document.getElementById('doneSpinOffNoneOpt')?.classList.add('active');
+      const noneRadio = spinGroup.querySelector('input[value=""]');
+      if (noneRadio) noneRadio.checked = true;
+    }
+  }
+
   document.getElementById('doneRemarksModal').classList.add('open');
   document.body.style.overflow = 'hidden';
   setTimeout(() => document.getElementById('doneRemarksText').focus(), 60);
+}
+
+function _onDoneSpinOffChange(e) {
+  const opt   = e.target.closest('.sys-type-opt');
+  const input = opt?.querySelector('input[type="radio"]');
+  if (!input || input.disabled) return;
+  document.querySelectorAll('#doneSpinOffGroup .sys-type-opt').forEach(o => o.classList.remove('active'));
+  opt.classList.add('active');
+  input.checked = true;
 }
 
 function closeDoneRemarksModal() {
@@ -2027,9 +2076,11 @@ function confirmMarkDone() {
   const remarks    = document.getElementById('doneRemarksText').value.trim();
   const actionIds  = _devGetCheckedActionIds();
   const files      = _devResPendingFiles.slice();
+  const spinOffEl  = document.querySelector('#doneSpinOffGroup input[name="doneSpinOff"]:checked');
+  const spinOff    = spinOffEl ? spinOffEl.value : '';
   const cb = _doneRemarksCallback;
   closeDoneRemarksModal();
-  if (cb) cb(remarks, actionIds, files);
+  if (cb) cb(remarks, actionIds, files, spinOff);
 }
 
 /* ── Story points prompt (shown when an item leaves Pending without points set) ── */
@@ -2170,13 +2221,13 @@ async function saveItem(e) {
   const prevItem  = _editingId ? _items.find(i => i.id === _editingId) : null;
 
   if (newStatus === 'done' && prevItem?.status !== 'done') {
-    openDoneRemarksModal((remarks, actionIds, files) => _execSaveItem(remarks, actionIds, files));
+    openDoneRemarksModal((remarks, actionIds, files, spinOff) => _execSaveItem(remarks, actionIds, files, spinOff), prevItem);
     return;
   }
   await _execSaveItem(null, [], []);
 }
 
-async function _execSaveItem(remarks, actionIds = [], files = []) {
+async function _execSaveItem(remarks, actionIds = [], files = [], spinOff = '') {
   const title = document.getElementById('itemTitle').value.trim();
   if (!title) return;
 
@@ -2266,6 +2317,7 @@ async function _execSaveItem(remarks, actionIds = [], files = []) {
     }
     const wasEditing   = !!_editingId;
     const savedEpicId  = payload.epic_id;
+    const savedId      = saved.id;
     renderBoard();
     closeDetailModal();
     showToast(`Item ${wasEditing ? 'updated' : 'created'}.`);
@@ -2278,6 +2330,7 @@ async function _execSaveItem(remarks, actionIds = [], files = []) {
       _addItemToEpicId = null;
       _refreshEpicItems(epicId);
     }
+    if (newStatus === 'done' && spinOff && savedId) await _spinOffDoneItem(savedId, spinOff);
   } catch (err) {
     document.getElementById('itemFormLoading').style.display = 'none';
     document.getElementById('itemFormActions').style.display = '';

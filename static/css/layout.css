@@ -139,6 +139,15 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 
+/* ── Tab switch via View Transitions API: let the cross-fade carry the
+   motion instead of stacking it with the panel's own entrance keyframe ── */
+body.vt-switching .gw-tab-panel { animation: none; }
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: var(--ease-spring);
+}
+
 /* ── Your Access tab: access panel + dev status side by side ── */
 .gw-access-grid {
   display: flex;

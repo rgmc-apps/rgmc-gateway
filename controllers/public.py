@@ -32,6 +32,7 @@ def index():
         nav_sites=nav_sites,
         windows_sites=windows_sites,
         task_sites=task_sites,
+        it_bot_teams_app_id=IT_BOT_TEAMS_APP_ID,
     )
 
 
