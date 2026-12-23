@@ -1468,7 +1468,10 @@ function renderCard(item, idx = 0) {
                style="animation-delay:${idx * 55}ms;--dev-clr:${devClr};view-transition-name:card-${item.id}">
     <div class="kcard-header-row">
       ${item.dev_item_code ? `<div class="kcard-code">${escHtml(item.dev_item_code)}</div>` : '<span></span>'}
-      ${item.story_points != null ? `<span class="kcard-sp-badge" title="Story points">${item.story_points} SP</span>` : ''}
+      ${(item.is_recurring || item.story_points != null) ? `<div class="kcard-badge-group">
+        ${item.is_recurring ? `<span class="kcard-recurring-badge" title="Recurring dev item — open for its date range, no story points required">↻ Recurring</span>` : ''}
+        ${item.story_points != null ? `<span class="kcard-sp-badge" title="Story points">${item.story_points} SP</span>` : ''}
+      </div>` : ''}
     </div>
     ${topRow}
     ${epic ? `<div class="kcard-epic-chip">
@@ -1523,7 +1526,7 @@ function renderCard(item, idx = 0) {
 
 /* ── Move item (arrow buttons) ── */
 function _itemNeedsStoryPoints(item, newStatus) {
-  return !!item && item.status === 'pending' && newStatus !== 'pending' && item.story_points == null;
+  return !!item && !item.is_recurring && item.status === 'pending' && newStatus !== 'pending' && item.story_points == null;
 }
 
 async function moveItem(id, newStatus) {
@@ -1834,9 +1837,11 @@ function openDetailModal(idOrNull) {
       ).join('');
     epicSel.value = item?.epic_id ?? '';
   }
-  // is_parked checkbox
+  // is_parked / is_recurring checkboxes
   const parkedCb = document.getElementById('itemIsParked');
   if (parkedCb) parkedCb.checked = !!item?.is_parked;
+  const recurringCb = document.getElementById('itemIsRecurring');
+  if (recurringCb) recurringCb.checked = !!item?.is_recurring;
   // If opened from epic context, pre-select that epic
   if (_addItemToEpicId && !item && epicSel) epicSel.value = _addItemToEpicId;
 
@@ -2209,6 +2214,7 @@ async function _execSaveItem(remarks, actionIds = [], files = []) {
     dev_item_type:      devItemType,
     epic_id:            document.getElementById('itemEpic')?.value || null,
     is_parked:          document.getElementById('itemIsParked')?.checked ?? false,
+    is_recurring:       document.getElementById('itemIsRecurring')?.checked ?? false,
     assigned_to:        document.getElementById('itemAssignedTo')?.value || null,
   };
   if (remarks) payload.remarks = remarks;

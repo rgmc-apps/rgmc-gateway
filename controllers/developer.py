@@ -116,6 +116,7 @@ def dev_create_item():
         "dev_item_type":      (data.get("dev_item_type") or "").strip() or None,
         "epic_id":            data.get("epic_id") or None,
         "is_parked":          bool(data.get("is_parked", False)),
+        "is_recurring":       bool(data.get("is_recurring", False)),
         "story_points":       story_points,
         "created_by":         username,
         "assigned_to":        assigned_to,
@@ -177,7 +178,7 @@ def dev_update_item(item_id):
         return jsonify(err[0]), err[1]
     data    = request.get_json(silent=True) or {}
     remarks = (data.get("remarks") or "").strip()
-    allowed = {"title", "description", "status", "system_id", "system_ids", "start_date", "estimated_end_date", "actual_end_date", "dev_item_type", "resolution_action_ids", "resolution_attachment_urls", "epic_id", "is_parked", "assigned_to", "story_points"}
+    allowed = {"title", "description", "status", "system_id", "system_ids", "start_date", "estimated_end_date", "actual_end_date", "dev_item_type", "resolution_action_ids", "resolution_attachment_urls", "epic_id", "is_parked", "is_recurring", "assigned_to", "story_points"}
     patch   = {k: v for k, v in data.items() if k in allowed}
     if "system_ids" in patch:
         ids = [s for s in (patch["system_ids"] or []) if s]

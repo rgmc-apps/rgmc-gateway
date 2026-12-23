@@ -710,6 +710,14 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   min-height: 18px;
 }
 
+/* ── Badge group (recurring + SP badges, pinned right of header row) ── */
+.kcard-badge-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
 /* ── Story points badge ── */
 .kcard-sp-badge {
   display: inline-flex;
@@ -723,7 +731,21 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   font-weight: 700;
   letter-spacing: 0.03em;
   white-space: nowrap;
-  margin-left: auto;
+}
+
+/* ── Recurring dev item badge ── */
+.kcard-recurring-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  background: rgba(20,184,166,0.13);
+  border: 1px solid rgba(20,184,166,0.35);
+  border-radius: var(--radius-pill);
+  color: #5eead4;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
 }
 
 /* ── Epic chip on card ── */
