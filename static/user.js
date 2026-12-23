@@ -190,10 +190,15 @@ function renderOpenIssuesTable(openIssues) {
   if (badge) badge.textContent = count;
 
   if (count === 0) {
-    section.style.display = 'none';
+    tbody.innerHTML = `<tr><td colspan="8">
+      <div class="ws-empty-state">
+        <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-muted);margin-bottom:14px;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+        <p style="color:var(--text-muted);font-size:14px;margin:0;">All caught up — no open issues for your team right now.</p>
+        <p style="color:var(--text-muted);font-size:12.5px;margin:4px 0 0;">New tickets routed to your team will show up here.</p>
+      </div>
+    </td></tr>`;
     return;
   }
-  section.style.display = '';
 
   const STATUS_LABEL = { new: 'New', open: 'Open' };
   const _renderOpenIssRow = iss => {
@@ -1265,10 +1270,15 @@ function renderPastTasks() {
   if (badge) badge.textContent = doneTasks.length;
 
   if (!doneTasks.length) {
-    section.style.display = 'none';
+    tbody.innerHTML = `<tr><td colspan="6">
+      <div class="ws-empty-state">
+        <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-muted);margin-bottom:14px;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <p style="color:var(--text-muted);font-size:14px;margin:0;">No completed tasks yet.</p>
+        <p style="color:var(--text-muted);font-size:12.5px;margin:4px 0 0;">Finished tasks will land here once your team checks them off.</p>
+      </div>
+    </td></tr>`;
     return;
   }
-  section.style.display = '';
 
   tbody.innerHTML = doneTasks.map(t => {
     const id      = escHtml(t.id);

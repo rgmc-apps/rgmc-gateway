@@ -104,7 +104,7 @@
       </div>
 
       <!-- Open Issues Table — distinct section for new/open status issues -->
-      <div id="wsOpenIssuesSection" class="open-iss-section" style="display:none;">
+      <div id="wsOpenIssuesSection" class="open-iss-section">
         <div class="open-iss-section-header">
           <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
           Open Issues
@@ -289,7 +289,7 @@
       </div>
 
       <!-- Past Tasks — done tasks sorted by date descending -->
-      <div id="utPastTasksSection" class="past-tasks-section" style="display:none;">
+      <div id="utPastTasksSection" class="past-tasks-section">
         <div class="past-tasks-header">
           <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           Past Tasks
@@ -308,9 +308,7 @@
                 <th class="dlt-th ut-list-col-actions"></th>
               </tr>
             </thead>
-            <tbody id="utPastTasksBody">
-              <tr><td colspan="6" class="dlt-empty">No completed tasks yet.</td></tr>
-            </tbody>
+            <tbody id="utPastTasksBody"></tbody>
           </table>
         </div>
       </div>
